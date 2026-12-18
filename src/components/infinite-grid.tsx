@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Product } from "@/lib/products";
+import { useI18n } from "@/i18n/client";
 import { ProductCard } from "./product-card";
 
 /** Reveals products in batches as the shopper scrolls (feels endless, stays fast). */
 export function InfiniteGrid({ products, batch = 12 }: { products: Product[]; batch?: number }) {
   const [count, setCount] = useState(batch);
   const sentinel = useRef<HTMLDivElement>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     const el = sentinel.current;
@@ -31,10 +33,10 @@ export function InfiniteGrid({ products, batch = 12 }: { products: Product[]; ba
       </div>
       {count < products.length ? (
         <div ref={sentinel} className="py-8 text-center text-sm text-muted">
-          Loading more…
+          {t.shop.loadingMore}
         </div>
       ) : (
-        products.length > batch && <p className="py-8 text-center text-sm text-muted">You&apos;ve seen it all ✨</p>
+        products.length > batch && <p className="py-8 text-center text-sm text-muted">{t.shop.seenAll}</p>
       )}
     </>
   );

@@ -2,6 +2,7 @@ import "server-only";
 import { paymentMethods, store } from "./config";
 import { formatPrice } from "./format";
 import type { Order } from "./orders";
+import { localePath } from "@/i18n/config";
 
 /**
  * Order alerts for the shop owner (and an optional SMS receipt for customers).
@@ -43,6 +44,8 @@ const env = () => ({
   waAlertTemplate: process.env.WHATSAPP_ALERT_TEMPLATE,
   waAlertNumbers: list(process.env.WHATSAPP_ALERT_NUMBERS),
   waCustomerTemplate: process.env.WHATSAPP_CUSTOMER_TEMPLATE,
+  // Optional: language code of a Kinyarwanda version of the customer template (e.g. rw_RW).
+  waCustomerLangRw: process.env.WHATSAPP_CUSTOMER_TEMPLATE_LANG_RW,
 });
 
 const waReady = () => !!env().waToken && !!env().waPhoneId;
@@ -152,8 +155,8 @@ const waParam = (text: string) =>
  * Sends an approved WhatsApp template (business-started chats must use one).
  * `params` fill the template body's {{1}}, {{2}}, … in order.
  */
-async function sendWhatsApp(to: string[], template: string, params: string[]): Promise<ChannelResult> {
-  const { waToken, waPhoneId, waVersion, waLang } = env();
+async function sendWhatsApp(to: string[], template: string, params: string[], lang = env().waLang): Promise<ChannelResult> {
+  const { waToken, waPhoneId, waVersion } = env();
   try {
     for (const number of to) {
       await post(`https://graph.facebook.com/${waVersion}/${waPhoneId}/messages`, {
@@ -165,7 +168,7 @@ async function sendWhatsApp(to: string[], template: string, params: string[]): P
           type: "template",
           template: {
             name: template,
-            language: { code: waLang },
+            language: { code: lang },
             components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text: waParam(text) })) }],
           },
         }),
@@ -257,20 +260,26 @@ async function sendToOwner(msg: OwnerMessages) {
 export async function notifyNewOrder(order: Order, lowStock: LowStock = []) {
   const results = await sendToOwner(ownerMessages("new", order, lowStock));
   if (alertChannels().smsCustomers) {
-    // Kept under 160 characters so it bills as a single SMS.
-    const text = `${store.name}: order #${order.number} received (${formatPrice(order.total)}). We'll call to confirm delivery. Track: ${siteUrl()}/order/${order.id}`;
+    // Kept under 160 characters so it bills as a single SMS, in the language the customer shopped in.
+    const track = `${siteUrl()}${localePath(order.locale, `/order/${order.id}`)}`;
+    const text =
+      order.locale === "rw"
+        ? `${store.name}: komande #${order.number} yakiriwe (${formatPrice(order.total)}). Turaguhamagara tuyemeze. Yikurikirane: ${track}`
+        : `${store.name}: order #${order.number} received (${formatPrice(order.total)}). We'll call to confirm delivery. Track: ${track}`;
     const r = await sendSms([order.phone], text);
     if (!r.ok) console.error(`[order alert] customer sms failed: ${r.detail}`);
     results.push(r);
   }
   if (alertChannels().whatsappCustomers) {
     // Customer receipt template: {{1}} first name, {{2}} order number, {{3}} total, {{4}} tracking link.
-    const r = await sendWhatsApp([order.phone], env().waCustomerTemplate!, [
-      order.customerName.split(" ")[0],
-      `#${order.number}`,
-      formatPrice(order.total),
-      `${siteUrl()}/order/${order.id}`,
-    ]);
+    const { waCustomerTemplate, waCustomerLangRw, waLang } = env();
+    const lang = order.locale === "rw" && waCustomerLangRw ? waCustomerLangRw : waLang;
+    const r = await sendWhatsApp(
+      [order.phone],
+      waCustomerTemplate!,
+      [order.customerName.split(" ")[0], `#${order.number}`, formatPrice(order.total), `${siteUrl()}${localePath(order.locale, `/order/${order.id}`)}`],
+      lang,
+    );
     if (!r.ok) console.error(`[order alert] customer whatsapp failed: ${r.detail}`);
     results.push(r);
   }
@@ -293,6 +302,7 @@ export async function sendTestAlert(): Promise<ChannelResult[]> {
     zone: "Kigali (same/next day)",
     address: "Test address, Kigali",
     notes: "This is a test alert from your admin portal",
+    locale: "en",
     paymentMethod: "mtn_momo",
     paymentStatus: "unpaid",
     paymentRef: null,

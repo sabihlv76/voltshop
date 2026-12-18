@@ -1,21 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { Compass, Heart, House, ShoppingBag, Store } from "lucide-react";
 import { cartCount, useStore } from "@/lib/client-store";
-
-const items = [
-  { href: "/", label: "Home", icon: House },
-  { href: "/discover", label: "Discover", icon: Compass },
-  { href: "/shop", label: "Shop", icon: Store },
-  { href: "/wishlist", label: "Saved", icon: Heart },
-  { href: "/cart", label: "Cart", icon: ShoppingBag },
-];
+import { useI18n, useLocalPath } from "@/i18n/client";
 
 /** App-style tab bar on phones. */
 export function BottomNav() {
-  const pathname = usePathname();
+  const pathname = useLocalPath();
+  const { t, href: to } = useI18n();
+  const items = [
+    { href: "/", label: t.nav.home, icon: House },
+    { href: "/discover", label: t.nav.discover, icon: Compass },
+    { href: "/shop", label: t.nav.shop, icon: Store },
+    { href: "/wishlist", label: t.nav.saved, icon: Heart },
+    { href: "/cart", label: t.nav.cart, icon: ShoppingBag },
+  ];
   const count = useStore(cartCount);
   const onDiscover = pathname.startsWith("/discover");
   return (
@@ -30,8 +30,8 @@ export function BottomNav() {
           return (
             <li key={href}>
               <Link
-                href={href}
-                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium ${
+                href={to(href)}
+                className={`relative flex flex-col items-center gap-0.5 py-2.5 text-center text-[11px] font-medium leading-tight ${
                   active ? "text-accent" : onDiscover ? "text-white/70" : "text-muted"
                 }`}
               >

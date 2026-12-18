@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "./db";
 import type { OrderStatus, PaymentMethodId } from "./config";
+import { isLocale, type Locale } from "@/i18n/config";
 
 export type OrderItem = {
   productId: number | null;
@@ -20,6 +21,8 @@ export type Order = {
   zone: string;
   address: string;
   notes: string | null;
+  /** Language the customer used on the store. */
+  locale: Locale;
   paymentMethod: PaymentMethodId;
   paymentStatus: "unpaid" | "paid" | "failed";
   paymentRef: string | null;
@@ -40,6 +43,7 @@ type OrderRow = {
   zone: string;
   address: string;
   notes: string | null;
+  locale: string;
   payment_method: PaymentMethodId;
   payment_status: Order["paymentStatus"];
   payment_ref: string | null;
@@ -60,6 +64,7 @@ function toOrder(r: OrderRow, items: OrderItem[]): Order {
     zone: r.zone,
     address: r.address,
     notes: r.notes,
+    locale: isLocale(r.locale) ? r.locale : "en",
     paymentMethod: r.payment_method,
     paymentStatus: r.payment_status,
     paymentRef: r.payment_ref,
@@ -82,7 +87,11 @@ function itemsFor(orderId: string): OrderItem[] {
 
 export type NewOrder = Omit<Order, "id" | "number" | "paymentStatus" | "paymentRef" | "status" | "createdAt">;
 
-export class OutOfStockError extends Error {}
+export class OutOfStockError extends Error {
+  constructor(readonly productName: string) {
+    super(`${productName} is out of stock`);
+  }
+}
 
 /** Creates the order and reserves stock in one transaction. */
 export function createOrder(input: NewOrder): Order {
@@ -95,12 +104,12 @@ export function createOrder(input: NewOrder): Order {
       const res = conn
         .prepare("UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?")
         .run(item.quantity, item.productId, item.quantity);
-      if (res.changes === 0) throw new OutOfStockError(`${item.name} is out of stock`);
+      if (res.changes === 0) throw new OutOfStockError(item.name);
     }
     conn
       .prepare(
-        `INSERT INTO orders (id, number, customer_name, phone, email, zone, address, notes, payment_method, subtotal, delivery_fee, total)
-         VALUES (@id, @number, @customerName, @phone, @email, @zone, @address, @notes, @paymentMethod, @subtotal, @deliveryFee, @total)`,
+        `INSERT INTO orders (id, number, customer_name, phone, email, zone, address, notes, locale, payment_method, subtotal, delivery_fee, total)
+         VALUES (@id, @number, @customerName, @phone, @email, @zone, @address, @notes, @locale, @paymentMethod, @subtotal, @deliveryFee, @total)`,
       )
       .run({
         id,
@@ -111,6 +120,7 @@ export function createOrder(input: NewOrder): Order {
         zone: input.zone,
         address: input.address,
         notes: input.notes,
+        locale: input.locale,
         paymentMethod: input.paymentMethod,
         subtotal: input.subtotal,
         deliveryFee: input.deliveryFee,

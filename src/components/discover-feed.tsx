@@ -6,10 +6,12 @@ import { useEffect, useRef, useState } from "react";
 import { GitCompareArrows, Heart, Share2, ShoppingBag, ChevronRight, X } from "lucide-react";
 import type { Product } from "@/lib/products";
 import { toLite } from "@/lib/lite";
-import { actions, useStore, cartCount } from "@/lib/client-store";
-import { categoryName } from "@/lib/config";
+import { actions, useStore, cartCount, MAX_COMPARE } from "@/lib/client-store";
 import { Price } from "./price";
 import { DealCountdown } from "./deal-countdown";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
+import { categoryLabel } from "@/i18n/dictionaries";
 import { toast } from "./toast";
 
 type Tab = "for-you" | "deals";
@@ -20,6 +22,7 @@ export function DiscoverFeed({ products }: { products: Product[] }) {
   const count = useStore(cartCount);
   const list = tab === "deals" ? products.filter((p) => p.dealEndsAt || (p.compareAtPrice ?? 0) > p.price) : products;
   const scroller = useRef<HTMLDivElement>(null);
+  const { t, href } = useI18n();
 
   useEffect(() => {
     scroller.current?.scrollTo({ top: 0 });
@@ -29,21 +32,21 @@ export function DiscoverFeed({ products }: { products: Product[] }) {
     <div className="relative h-dvh bg-black text-white">
       {/* Top bar */}
       <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-black/70 to-transparent px-4 pb-6 pt-[max(12px,env(safe-area-inset-top))]">
-        <Link href="/" aria-label="Close feed" className="grid size-10 place-items-center rounded-full bg-white/10 backdrop-blur">
+        <Link href={href("/")} aria-label={t.discover.close} className="grid size-10 place-items-center rounded-full bg-white/10 backdrop-blur">
           <X className="size-5" />
         </Link>
         <div className="flex gap-5 text-sm font-semibold">
-          {(["for-you", "deals"] as const).map((t) => (
+          {(["for-you", "deals"] as const).map((tb) => (
             <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`border-b-2 pb-1 transition ${tab === t ? "border-white" : "border-transparent text-white/60"}`}
+              key={tb}
+              onClick={() => setTab(tb)}
+              className={`border-b-2 pb-1 transition ${tab === tb ? "border-white" : "border-transparent text-white/60"}`}
             >
-              {t === "for-you" ? "For you" : "🔥 Deals"}
+              {tb === "for-you" ? t.discover.forYou : t.discover.deals}
             </button>
           ))}
         </div>
-        <Link href="/cart" aria-label={`Cart (${count})`} className="relative grid size-10 place-items-center rounded-full bg-white/10 backdrop-blur">
+        <Link href={href("/cart")} aria-label={fmt(t.nav.cartCount, { n: count })} className="relative grid size-10 place-items-center rounded-full bg-white/10 backdrop-blur">
           <ShoppingBag className="size-5" />
           {count > 0 && (
             <span className="absolute -right-0.5 -top-0.5 grid min-w-4.5 place-items-center rounded-full bg-[#2F6BFF] px-1 text-[10px] font-bold leading-4.5">
@@ -59,10 +62,10 @@ export function DiscoverFeed({ products }: { products: Product[] }) {
         ))}
         <section className="grid h-dvh snap-start place-items-center px-8 text-center">
           <div className="space-y-4">
-            <p className="font-display text-2xl font-bold">You&apos;re all caught up ✨</p>
-            <p className="text-white/60">New products drop every week.</p>
-            <Link href="/shop" className="inline-flex items-center gap-1 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black">
-              Browse the full shop <ChevronRight className="size-4" />
+            <p className="font-display text-2xl font-bold">{t.discover.caughtUp}</p>
+            <p className="text-white/60">{t.discover.newWeekly}</p>
+            <Link href={href("/shop")} className="inline-flex items-center gap-1 rounded-full bg-white px-5 py-3 text-sm font-semibold text-black">
+              {t.discover.browseShop} <ChevronRight className="size-4" />
             </Link>
           </div>
         </section>
@@ -79,6 +82,7 @@ function Slide({ product, eager }: { product: Product; eager: boolean }) {
   const [burst, setBurst] = useState(0);
   const [photo, setPhoto] = useState(0);
   const lastTap = useRef(0);
+  const { t, href } = useI18n();
   const image = product.images[photo] ?? product.images[0];
 
   // Count a "view" once a slide has been on screen for a moment.
@@ -148,7 +152,7 @@ function Slide({ product, eager }: { product: Product; eager: boolean }) {
       {/* Right action rail */}
       <div className="absolute bottom-[calc(170px+env(safe-area-inset-bottom))] right-3 z-20 flex flex-col items-center gap-5 md:bottom-28">
         <RailButton
-          label={liked ? "Saved" : "Save"}
+          label={liked ? t.discover.saved : t.discover.save}
           onClick={() => {
             actions.toggleWishlist(lite);
             if (!liked) setBurst((b) => b + 1);
@@ -157,21 +161,21 @@ function Slide({ product, eager }: { product: Product; eager: boolean }) {
           <Heart className={`size-7 ${liked ? "fill-[#ff5c39] text-[#ff5c39]" : ""}`} />
         </RailButton>
         <RailButton
-          label="Compare"
+          label={t.product.compare}
           onClick={() => {
-            if (!actions.toggleCompare(lite)) toast("You can compare up to 3 products", "error");
+            if (!actions.toggleCompare(lite)) toast(fmt(t.product.compareMax, { n: MAX_COMPARE }), "error");
           }}
         >
           <GitCompareArrows className={`size-7 ${comparing ? "text-[#6f9bff]" : ""}`} />
         </RailButton>
         <RailButton
-          label="Share"
+          label={t.discover.share}
           onClick={async () => {
-            const url = `${window.location.origin}/product/${product.slug}`;
+            const url = `${window.location.origin}${href(`/product/${product.slug}`)}`;
             if (navigator.share) await navigator.share({ title: product.name, url }).catch(() => {});
             else {
               await navigator.clipboard.writeText(url);
-              toast("Link copied");
+              toast(t.product.linkCopied);
             }
           }}
         >
@@ -184,7 +188,7 @@ function Slide({ product, eager }: { product: Product; eager: boolean }) {
         <div className="mx-auto max-w-xl space-y-2 pr-14">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-medium backdrop-blur">
-              {categoryName(product.category)}
+              {categoryLabel(t, product.category)}
             </span>
             {product.dealEndsAt && <DealCountdown endsAt={product.dealEndsAt} compact />}
           </div>
@@ -201,17 +205,17 @@ function Slide({ product, eager }: { product: Product; eager: boolean }) {
               disabled={product.stock <= 0}
               onClick={() => {
                 actions.addToCart(lite);
-                toast("Added to cart");
+                toast(t.product.added);
               }}
               className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#2F6BFF] py-3 text-sm font-semibold shadow-lg shadow-[#2F6BFF]/40 active:scale-[0.98] disabled:bg-white/20"
             >
-              <ShoppingBag className="size-4" /> {product.stock > 0 ? "Add to cart" : "Sold out"}
+              <ShoppingBag className="size-4" /> {product.stock > 0 ? t.product.addToCart : t.product.soldOut}
             </button>
             <Link
-              href={`/product/${product.slug}`}
+              href={href(`/product/${product.slug}`)}
               className="flex items-center justify-center gap-1 rounded-xl border border-white/25 px-4 text-sm font-semibold backdrop-blur hover:bg-white/10"
             >
-              Details <ChevronRight className="size-4" />
+              {t.discover.details} <ChevronRight className="size-4" />
             </Link>
           </div>
         </div>

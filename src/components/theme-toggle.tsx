@@ -2,6 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { useI18n } from "@/i18n/client";
 
 const listeners = new Set<() => void>();
 function getTheme() {
@@ -18,10 +19,11 @@ export function ThemeToggle() {
     () => "dark",
   );
   const next = theme === "dark" ? "light" : "dark";
+  const { t } = useI18n();
   return (
     <button
       type="button"
-      aria-label={`Switch to ${next} mode`}
+      aria-label={next === "light" ? t.nav.themeToLight : t.nav.themeToDark}
       onClick={() => {
         document.documentElement.dataset.theme = next;
         localStorage.setItem("volt-theme", next);

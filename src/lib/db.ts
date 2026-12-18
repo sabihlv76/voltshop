@@ -75,6 +75,12 @@ function open() {
     );
   `);
 
+  // Added later: the language the customer ordered in (for receipts and links). Existing orders become "en".
+  const orderColumns = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
+  if (!orderColumns.some((c) => c.name === "locale")) {
+    db.exec("ALTER TABLE orders ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
+  }
+
   const { n } = db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number };
   if (n === 0 && process.env.SEED_SAMPLE_PRODUCTS !== "false") {
     seedProducts(db);

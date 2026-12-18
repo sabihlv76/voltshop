@@ -1,3 +1,5 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import type { Product } from "@/lib/products";
@@ -5,10 +7,13 @@ import { toLite } from "@/lib/lite";
 import { Price } from "./price";
 import { DealCountdown } from "./deal-countdown";
 import { QuickAddButton, WishlistButton } from "./card-actions";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
 
 export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
   const lite = toLite(product);
   const lowStock = product.stock > 0 && product.stock <= 3;
+  const { t, href } = useI18n();
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition hover:-translate-y-0.5 hover:border-accent/50">
       <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
@@ -25,15 +30,15 @@ export function ProductCard({ product, priority = false }: { product: Product; p
         <div className="absolute left-2 top-2 flex flex-col items-start gap-1">
           {product.dealEndsAt && <DealCountdown endsAt={product.dealEndsAt} compact />}
           {product.condition !== "new" && (
-            <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium capitalize text-white">
-              {product.condition}
+            <span className="rounded-full bg-black/60 px-2 py-0.5 text-[11px] font-medium text-white">
+              {t.conditions[product.condition]}
             </span>
           )}
         </div>
         <WishlistButton product={lite} className="absolute right-2 top-2 z-10" />
         {product.stock <= 0 && (
           <div className="absolute inset-0 grid place-items-center bg-black/55 text-sm font-semibold text-white">
-            Sold out
+            {t.product.soldOut}
           </div>
         )}
       </div>
@@ -41,11 +46,11 @@ export function ProductCard({ product, priority = false }: { product: Product; p
         <p className="text-[11px] font-medium uppercase tracking-wider text-muted">{product.brand}</p>
         <h3 className="line-clamp-2 text-sm font-medium leading-snug">
           {/* The link covers the whole card; buttons sit above it. */}
-          <Link href={`/product/${product.slug}`} className="after:absolute after:inset-0">
+          <Link href={href(`/product/${product.slug}`)} className="after:absolute after:inset-0">
             {product.name}
           </Link>
         </h3>
-        {lowStock && <p className="text-[11px] font-medium text-warning">Only {product.stock} left</p>}
+        {lowStock && <p className="text-[11px] font-medium text-warning">{fmt(t.product.onlyLeft, { n: product.stock })}</p>}
         <div className="mt-auto flex items-end justify-between gap-2 pt-1">
           <Price price={product.price} compareAt={product.compareAtPrice} size="sm" />
           <div className="relative z-10">

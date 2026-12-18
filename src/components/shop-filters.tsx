@@ -4,19 +4,16 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import { categories } from "@/lib/config";
+import { useI18n } from "@/i18n/client";
 
-const sorts = [
-  { id: "new", label: "Newest" },
-  { id: "popular", label: "Best deals" },
-  { id: "price-asc", label: "Price: low to high" },
-  { id: "price-desc", label: "Price: high to low" },
-];
+const sorts = ["new", "popular", "price-asc", "price-desc"] as const;
 
 export function ShopFilters() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  const { t } = useI18n();
   const [q, setQ] = useState(params.get("q") ?? "");
   const category = params.get("category") ?? "";
   const sort = params.get("sort") ?? "new";
@@ -46,37 +43,37 @@ export function ShopFilters() {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Search products or brands"
+            placeholder={t.shop.searchPlaceholder}
             className="w-full bg-transparent text-sm outline-none placeholder:text-muted"
             type="search"
             enterKeyHint="search"
           />
           {q && (
-            <button aria-label="Clear search" onClick={() => setQ("")}>
+            <button aria-label={t.shop.clearSearch} onClick={() => setQ("")}>
               <X className="size-4 text-muted" />
             </button>
           )}
         </label>
         <select
-          aria-label="Sort products"
+          aria-label={t.shop.sortLabel}
           value={sort}
           onChange={(e) => update({ sort: e.target.value === "new" ? "" : e.target.value })}
           className="rounded-full border border-border bg-surface px-3 text-sm outline-none focus:border-accent"
         >
           {sorts.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.label}
+            <option key={s} value={s}>
+              {t.shop.sorts[s]}
             </option>
           ))}
         </select>
       </div>
       <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
         <Chip active={!category} onClick={() => update({ category: "" })}>
-          All
+          {t.shop.all}
         </Chip>
         {categories.map((c) => (
           <Chip key={c.slug} active={category === c.slug} onClick={() => update({ category: c.slug })}>
-            {c.emoji} {c.name}
+            {c.emoji} {t.categories[c.slug]}
           </Chip>
         ))}
       </div>

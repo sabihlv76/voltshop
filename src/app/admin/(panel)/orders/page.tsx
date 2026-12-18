@@ -1,3 +1,4 @@
+import { localePath } from "@/i18n/config";
 import { Suspense } from "react";
 import Link from "next/link";
 import { MessageCircle, Phone } from "lucide-react";
@@ -93,7 +94,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/admin/orders">, "search
                           <button className="rounded-xl border border-success/50 px-4 text-sm font-semibold text-success hover:bg-success/10">Mark paid</button>
                         </form>
                       )}
-                      <Link href={`/order/${o.id}`} target="_blank" className="block text-xs text-muted hover:text-text">
+                      <Link href={localePath(o.locale, `/order/${o.id}`)} target="_blank" className="block text-xs text-muted hover:text-text">
                         Customer&apos;s order page ↗
                       </Link>
                     </div>

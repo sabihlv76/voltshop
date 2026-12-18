@@ -2,11 +2,14 @@
 
 import Image from "next/image";
 import { useRef, useState } from "react";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
 
 /** Swipeable photo gallery with dots (phones) and thumbnails (desktop). */
 export function ProductGallery({ images, name, videoUrl }: { images: string[]; name: string; videoUrl?: string | null }) {
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLDivElement>(null);
+  const { t } = useI18n();
   const slides = images.length ? images : [];
 
   function go(i: number) {
@@ -30,7 +33,7 @@ export function ProductGallery({ images, name, videoUrl }: { images: string[]; n
             <div key={src} className="relative w-full shrink-0 snap-center">
               <Image
                 src={src}
-                alt={`${name}, photo ${i + 1}`}
+                alt={fmt(t.product.photo, { name, n: i + 1 })}
                 fill
                 priority={i === 0}
                 sizes="(min-width: 1024px) 50vw, 100vw"
@@ -49,7 +52,7 @@ export function ProductGallery({ images, name, videoUrl }: { images: string[]; n
             {[...slides, ...(videoUrl ? ["video"] : [])].map((_, i) => (
               <button
                 key={i}
-                aria-label={`Show photo ${i + 1}`}
+                aria-label={fmt(t.product.showPhoto, { n: i + 1 })}
                 onClick={() => go(i)}
                 className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white" : "w-1.5 bg-white/50"}`}
               />

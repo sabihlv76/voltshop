@@ -5,11 +5,14 @@ import { useRouter } from "next/navigation";
 import { Minus, Plus, ShoppingBag, Zap } from "lucide-react";
 import { actions, type ProductLite } from "@/lib/client-store";
 import { formatPrice } from "@/lib/format";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
 import { toast } from "./toast";
 
 export function AddToCart({ product }: { product: ProductLite }) {
   const [qty, setQty] = useState(1);
   const router = useRouter();
+  const { t, href } = useI18n();
   const soldOut = product.stock <= 0;
 
   // Counts product views (used to time the "install app" prompt).
@@ -20,14 +23,14 @@ export function AddToCart({ product }: { product: ProductLite }) {
   if (soldOut) {
     return (
       <div className="rounded-2xl border border-border bg-surface p-4 text-center text-sm text-muted">
-        Sold out. Message us on WhatsApp and we&apos;ll tell you when it&apos;s back.
+        {t.product.soldOutNotice}
       </div>
     );
   }
 
   const add = () => {
     actions.addToCart(product, qty);
-    toast(`Added ${qty} to cart`);
+    toast(fmt(t.product.addedQty, { n: qty }));
   };
 
   return (
@@ -38,16 +41,16 @@ export function AddToCart({ product }: { product: ProductLite }) {
           onClick={add}
           className="flex flex-1 items-center justify-center gap-2 rounded-2xl border border-accent py-3.5 font-semibold text-accent transition hover:bg-accent/10"
         >
-          <ShoppingBag className="size-5" /> Add to cart
+          <ShoppingBag className="size-5" /> {t.product.addToCart}
         </button>
         <button
           onClick={() => {
             add();
-            router.push("/checkout");
+            router.push(href("/checkout"));
           }}
           className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-accent py-3.5 font-semibold text-white shadow-lg shadow-accent/30 transition hover:bg-accent-hover"
         >
-          <Zap className="size-5" /> Buy now
+          <Zap className="size-5" /> {t.product.buyNow}
         </button>
       </div>
 
@@ -61,9 +64,9 @@ export function AddToCart({ product }: { product: ProductLite }) {
           <Stepper qty={qty} setQty={setQty} max={product.stock} small />
           <button
             onClick={add}
-            className="rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-lg shadow-accent/30 active:scale-95"
+            className="max-w-[45%] rounded-xl bg-accent px-4 py-3 text-sm font-semibold leading-tight text-white shadow-lg shadow-accent/30 active:scale-95"
           >
-            Add to cart
+            {t.product.addToCart}
           </button>
         </div>
       </div>
@@ -83,13 +86,14 @@ export function Stepper({
   small?: boolean;
 }) {
   const btn = small ? "size-8" : "size-11";
+  const { t } = useI18n();
   return (
     <div className="flex items-center rounded-xl border border-border bg-surface">
-      <button aria-label="Decrease quantity" className={`${btn} grid place-items-center text-muted hover:text-text`} onClick={() => setQty(Math.max(1, qty - 1))}>
+      <button aria-label={t.product.decrease} className={`${btn} grid place-items-center text-muted hover:text-text`} onClick={() => setQty(Math.max(1, qty - 1))}>
         <Minus className="size-4" />
       </button>
       <span className="price w-6 text-center text-sm font-semibold">{qty}</span>
-      <button aria-label="Increase quantity" className={`${btn} grid place-items-center text-muted hover:text-text`} onClick={() => setQty(Math.min(max, qty + 1))}>
+      <button aria-label={t.product.increase} className={`${btn} grid place-items-center text-muted hover:text-text`} onClick={() => setQty(Math.min(max, qty + 1))}>
         <Plus className="size-4" />
       </button>
     </div>

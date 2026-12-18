@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Download, Share, X } from "lucide-react";
 import { useStore } from "@/lib/client-store";
 import { useIsClient, useNow } from "@/lib/use-client";
+import { useI18n } from "@/i18n/client";
+import { fmt } from "@/i18n/config";
 
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -31,6 +33,7 @@ export function InstallPrompt({ storeName }: { storeName: string }) {
   const now = useNow();
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [closed, setClosed] = useState(false);
+  const { t } = useI18n();
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -61,20 +64,20 @@ export function InstallPrompt({ storeName }: { storeName: string }) {
 
   return (
     <div className="fixed inset-x-3 top-[calc(72px+env(safe-area-inset-top))] z-[55] mx-auto max-w-md md:top-auto md:bottom-6 rounded-2xl border border-border bg-surface-2 p-4 shadow-2xl shadow-black/40 md:bottom-6">
-      <button aria-label="Close" onClick={dismiss} className="absolute right-3 top-3 text-muted hover:text-text">
+      <button aria-label={t.pwa.close} onClick={dismiss} className="absolute right-3 top-3 text-muted hover:text-text">
         <X className="size-4" />
       </button>
       <div className="flex items-start gap-3 pr-6">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/icons/icon-192.png" alt="" className="size-12 rounded-xl" />
         <div className="text-sm">
-          <p className="font-display font-semibold">Get the {storeName} app</p>
+          <p className="font-display font-semibold">{fmt(t.pwa.getApp, { store: storeName })}</p>
           {isIOS && !deferred ? (
             <p className="mt-1 text-muted">
-              Tap <Share className="inline size-4 align-text-bottom" /> <b>Share</b>, then <b>Add to Home Screen</b>.
+              {t.pwa.iosStep1} <Share className="inline size-4 align-text-bottom" /> <b>{t.pwa.iosShare}</b>{t.pwa.iosStep2} <b>{t.pwa.iosAdd}</b>.
             </p>
           ) : (
-            <p className="mt-1 text-muted">Faster browsing, works on weak networks, and deal alerts.</p>
+            <p className="mt-1 text-muted">{t.pwa.benefits}</p>
           )}
         </div>
       </div>
@@ -88,7 +91,7 @@ export function InstallPrompt({ storeName }: { storeName: string }) {
           }}
           className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-2.5 text-sm font-semibold text-white hover:bg-accent-hover"
         >
-          <Download className="size-4" /> Install app
+          <Download className="size-4" /> {t.pwa.install}
         </button>
       )}
     </div>

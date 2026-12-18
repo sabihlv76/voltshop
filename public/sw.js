@@ -1,10 +1,11 @@
 /* VoltShop service worker: makes the store installable and usable on weak or no network. */
-const VERSION = "v1";
+const VERSION = "v3";
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGE_CACHE = `pages-${VERSION}`;
 const IMAGE_CACHE = `images-${VERSION}`;
-const OFFLINE_URL = "/offline";
-const PRECACHE = [OFFLINE_URL, "/", "/icons/icon-192.png", "/icons/icon-512.png"];
+// Store pages live under their language: /en/… and /rw/…
+const OFFLINE_URLS = { en: "/en/offline", rw: "/rw/offline" };
+const PRECACHE = [OFFLINE_URLS.en, OFFLINE_URLS.rw, "/icons/icon-192.png", "/icons/icon-512.png"];
 const MAX_IMAGES = 150;
 const MAX_PAGES = 40;
 
@@ -43,10 +44,12 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Never cache the admin portal, APIs (except images) or checkout flows.
+  const lang = /^\/rw(\/|$)/.test(url.pathname) ? "rw" : "en";
+  const page = url.pathname.replace(/^\/(en|rw)(?=\/|$)/, "") || "/";
   if (
     url.pathname.startsWith("/admin") ||
-    url.pathname.startsWith("/order") ||
-    url.pathname.startsWith("/checkout") ||
+    page.startsWith("/order") ||
+    page.startsWith("/checkout") ||
     (url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/uploads/"))
   ) {
     return;
@@ -103,7 +106,11 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(async () => (await caches.match(request)) || (await caches.match(OFFLINE_URL))),
+        .catch(
+          async () =>
+            (await caches.match(request)) ||
+            (await caches.match(OFFLINE_URLS[lang])),
+        ),
     );
   }
 });
