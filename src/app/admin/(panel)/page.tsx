@@ -6,6 +6,8 @@ import { getStats, listOrders } from "@/lib/orders";
 import { adminListProducts } from "@/lib/products";
 import { formatPrice } from "@/lib/format";
 import { StatusBadge } from "./orders/status-badge";
+import { alertChannels } from "@/lib/notify";
+import { AlertsCard } from "./alerts-card";
 
 export default function AdminHome() {
   return (
@@ -74,6 +76,7 @@ async function Dashboard() {
             </ul>
           )}
         </section>
+        <AlertsCard channels={alertChannels()} />
       </div>
     </div>
   );

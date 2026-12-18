@@ -1,12 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { updateTag } from "next/cache";
 import { z } from "zod";
 import { deliveryZones, paymentMethods, store } from "@/lib/config";
 import { createOrder, OutOfStockError } from "@/lib/orders";
 import { getProductsByIdsFresh, PRODUCTS_TAG } from "@/lib/products";
 import { createPaymentLink, onlinePaymentsEnabled } from "@/lib/payments";
+import { notifyNewOrder } from "@/lib/notify";
 
 export type CheckoutState = {
   error?: string;
@@ -105,7 +107,21 @@ async function place(formData: FormData): Promise<CheckoutState> {
   }
   updateTag(PRODUCTS_TAG); // stock changed
 
-  if (order.paymentMethod !== "cod" && onlinePaymentsEnabled()) {
+  // Alert the shop owner once the customer's response has been sent.
+  const placed = order;
+  const lowStock = getProductsByIdsFresh(products.map((p) => p.id))
+    .filter((p) => p.stock <= 3)
+    .map((p) => ({ name: p.name, stock: p.stock }));
+  const goesOnline = order.paymentMethod !== "cod" && onlinePaymentsEnabled();
+  if (goesOnline) {
+    // Send before leaving for the payment page, so "New order" arrives before "Payment received".
+    // Capped at 4 seconds so a slow provider can't hold up checkout.
+    await Promise.race([notifyNewOrder(placed, lowStock), new Promise((r) => setTimeout(r, 4000))]);
+  } else {
+    after(() => notifyNewOrder(placed, lowStock));
+  }
+
+  if (goesOnline) {
     let link: string | null = null;
     try {
       link = await createPaymentLink(order);

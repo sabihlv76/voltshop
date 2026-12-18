@@ -48,6 +48,24 @@ On first start the store fills itself with 16 **sample products** that use place
 - **With Flutterwave:** set `FLUTTERWAVE_SECRET_KEY` and `NEXT_PUBLIC_SITE_URL`. MTN and Airtel orders are then sent to Flutterwave's mobile money page. Each payment is verified with Flutterwave's API before the order is marked paid (`src/app/api/payments/flutterwave/callback/route.ts`). Test this with your Flutterwave test keys before going live; it hasn't been run against the real API yet.
 - **Totals are checked on the server:** prices and stock come from the database at checkout, never from the browser.
 
+## Order alerts
+
+Get a message the moment someone orders, and again when an online MoMo payment is confirmed. Each alert shows the customer's name, phone, address, items, total, payment status, and a warning when a product is down to 3 or fewer.
+
+| Channel | Cost | Settings in `.env.local` |
+|---|---|---|
+| Telegram | Free | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` |
+| SMS (Pindo or Africa's Talking) | Paid per SMS | `SMS_PROVIDER`, the provider's keys, `ALERT_PHONES` |
+| Email (Resend) | Free tier | `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAILS` |
+
+Turn on as many as you like; `.env.example` explains each setting. Set `SMS_NOTIFY_CUSTOMERS=true` to also text customers a receipt with a link to track their order (kept under 160 characters, so it bills as one SMS).
+
+After changing the settings, restart the store, open the admin dashboard and click **Send test alert**. It shows which channels worked and the error for any that didn't.
+
+Alerts are sent in the background, so a slow or failing provider never blocks or breaks an order. Failures are written to the server log as `[order alert] … failed`. New orders also always appear in **Admin → Orders**, alert or not.
+
+**Telegram setup (about 2 minutes):** in Telegram, message **@BotFather**, send `/newbot` and copy the token. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the number after `"chat":{"id":`. To alert a group (e.g. you and your staff), add the bot to the group and use the group's id (it starts with `-`).
+
 ## Deploying
 
 The app keeps its database and photos on disk, so host it somewhere with a **persistent disk**:
@@ -73,7 +91,7 @@ public/sw.js            service worker (offline caching and push notifications)
 
 ## Next steps worth adding
 
-- Order notifications for you (SMS, WhatsApp or email) when a customer checks out
+- WhatsApp alerts (needs a Meta WhatsApp Business account and approved message templates)
 - Push notifications for deals and order updates (`web-push`; the service worker already handles them)
 - Kinyarwanda and French translations
 - Customer accounts and order history

@@ -17,6 +17,7 @@ import {
 } from "@/lib/products";
 import { markOrderPaid, setOrderStatus } from "@/lib/orders";
 import { deleteProductImage, saveProductImage } from "@/lib/storage";
+import { sendTestAlert, type ChannelResult } from "@/lib/notify";
 
 // ---------- Login ----------
 
@@ -171,4 +172,15 @@ export async function confirmPayment(formData: FormData) {
   const ref = String(formData.get("ref") ?? "").trim().slice(0, 80) || "manual";
   markOrderPaid(String(formData.get("id")), ref);
   updateTag(PRODUCTS_TAG);
+}
+
+// ---------- Order alerts ----------
+
+export type TestAlertState = { results?: ChannelResult[]; message?: string };
+
+export async function testAlerts(): Promise<TestAlertState> {
+  await requireAdmin();
+  const results = await sendTestAlert();
+  if (results.length === 0) return { message: "No alert channel is set up yet. Add the settings to .env.local and restart." };
+  return { results };
 }
