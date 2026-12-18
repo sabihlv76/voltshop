@@ -203,12 +203,80 @@ const SAMPLE: SeedProduct[] = [
   },
 ];
 
+// Kinyarwanda and French descriptions for the samples (by product name).
+const SAMPLE_TRANSLATIONS: Record<string, { rw: string; fr: string }> = {
+  "Samsung Galaxy A55 5G 256GB": {
+    rw: "Telefone y'icyiciro cyo hagati ihenze, ifite ecran ya AMOLED 120Hz irabagirana, batiri iramba n'umubiri w'icyuma. Nziza ku mafoto, imbuga nkoranyambaga n'umuvuduko wa buri munsi.",
+    fr: "Un milieu de gamme haut de gamme avec un écran AMOLED 120 Hz lumineux, une grande autonomie et un châssis en métal. Idéal pour les photos, les réseaux sociaux et la fluidité au quotidien.",
+  },
+  "iPhone 15 128GB": {
+    rw: "Dynamic Island, kamera nkuru ya 48MP na USB-C. Y'umwimerere, ifunze mu gikarito, kandi tugufasha kuyikoresha bwa mbere.",
+    fr: "Dynamic Island, appareil photo principal de 48 Mpx et USB-C. D'origine, sous blister, avec aide complète à l'activation.",
+  },
+  "Tecno Camon 30 256GB": {
+    rw: "Ecran nini, batiri nini na kamera y'imbere ya 50MP yagenewe abakora ibiganiro n'amashusho kuri murandasi.",
+    fr: "Grand écran, grosse batterie et caméra selfie de 50 Mpx, pensés pour les créateurs de contenu.",
+  },
+  "Infinix Hot 40i 128GB": {
+    rw: "Telefone ihendutse ya buri munsi, ifite ecran nini na batiri imara umunsi wose.",
+    fr: "Un téléphone abordable pour tous les jours, avec un grand écran et une batterie qui tient toute la journée.",
+  },
+  'MacBook Air 13" M3 8GB/256GB': {
+    rw: "Yoroheje, ntisakuza kandi irihuta. Chip ya M3 ikora neza imirimo y'ibiro, igishushanyo no gutunganya amashusho yoroheje, na batiri igeza ku masaha 18.",
+    fr: "Fin, silencieux et rapide. La puce M3 gère la bureautique, le design et le montage vidéo léger, avec jusqu'à 18 heures d'autonomie.",
+  },
+  "HP Pavilion 15 Core i5 16GB/512GB": {
+    rw: "Mudasobwa yizewe ku banyeshuri n'abakozi, ifite clavier yuzuye na SSD yihuta.",
+    fr: "Un portable fiable pour les étudiants et les professionnels, avec clavier complet et SSD rapide.",
+  },
+  "Lenovo IdeaPad Slim 3 Ryzen 5": {
+    rw: "Yoroheje, yihuta kandi ihendutse. Nziza ku ishuri, kureba kuri murandasi n'imirimo y'ibiro.",
+    fr: "Léger, rapide et abordable. Idéal pour l'école, la navigation et la bureautique.",
+  },
+  "Samsung Galaxy Tab A9+ 64GB": {
+    rw: "Ecran nini ya santimetero 11 yo kureba filime, gusoma no kwiga, ifite indangururamajwi enye.",
+    fr: "Un grand écran de 11 pouces pour le streaming, la lecture et l'apprentissage, avec quatre haut-parleurs.",
+  },
+  "Sony WH-1000XM5 Wireless Headphones": {
+    rw: "Kugabanya urusaku ku rwego rwo hejuru, batiri imara amasaha 30 n'amajwi asobanutse mu guhamagara.",
+    fr: "Réduction de bruit de référence, 30 heures d'autonomie et appels d'une grande clarté.",
+  },
+  "JBL Flip 6 Portable Speaker": {
+    rw: "Ivuga cyane, ifite amajwi akomeye kandi ntiyangizwa n'amazi (IP67). Jyana ibirori aho ushaka hose.",
+    fr: "Puissante, percutante et étanche (IP67). Emportez la fête partout.",
+  },
+  "Oraimo FreePods 4 ANC Earbuds": {
+    rw: "Ecouteurs zidafite insinga zihendutse, zifite uburyo bwo kugabanya urusaku.",
+    fr: "Écouteurs sans fil abordables avec réduction de bruit active.",
+  },
+  "Apple Watch SE 44mm (GPS)": {
+    rw: "Kurikirana imyitozo, ibitotsi n'umutima. Bona ubutumwa ku kuboko kwawe.",
+    fr: "Suivez vos entraînements, votre sommeil et votre rythme cardiaque. Recevez vos notifications au poignet.",
+  },
+  "PlayStation 5 Slim Digital": {
+    rw: "Imikino ifunguka vuba cyane, imikino ya 4K na manette ya DualSense.",
+    fr: "Chargements ultra-rapides, jeu en 4K et manette DualSense.",
+  },
+  'Hisense 43" 4K Smart TV': {
+    rw: "Ishusho isobanutse ya 4K, ifite Netflix, YouTube no kwerekana ibiri kuri telefone byubatswemo.",
+    fr: "Image 4K nette, avec Netflix, YouTube et partage d'écran intégrés.",
+  },
+  "Anker 20,000mAh Power Bank": {
+    rw: "Sharija telefone yawe inshuro zigera kuri 4. Ni ngombwa ku minsi miremire n'igihe umuriro wagiye.",
+    fr: "Rechargez votre téléphone jusqu'à 4 fois. Indispensable pour les longues journées et les coupures de courant.",
+  },
+  "Samsung 25W Fast Charger (USB-C)": {
+    rw: "Charger ya Samsung y'umwimerere yihuta cyane. Izanana n'umugozi.",
+    fr: "Chargeur ultra-rapide Samsung d'origine. Câble inclus.",
+  },
+};
+
 export function seedProducts(db: Database.Database) {
   const insert = db.prepare(`
     INSERT INTO products
-      (slug, name, brand, category, price, compare_at_price, stock, description, specs, images, warranty, featured, deal_ends_at)
+      (slug, name, brand, category, price, compare_at_price, stock, description, translations, specs, images, warranty, featured, deal_ends_at)
     VALUES
-      (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @specs, @images, @warranty, @featured, @dealEndsAt)
+      (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @translations, @specs, @images, @warranty, @featured, @dealEndsAt)
   `);
   const now = Date.now();
   const run = db.transaction(() => {
@@ -222,6 +290,11 @@ export function seedProducts(db: Database.Database) {
         compareAt: p.compareAt ?? null,
         stock: p.stock,
         description: p.description,
+        translations: JSON.stringify(
+          SAMPLE_TRANSLATIONS[p.name]
+            ? { rw: { description: SAMPLE_TRANSLATIONS[p.name].rw }, fr: { description: SAMPLE_TRANSLATIONS[p.name].fr } }
+            : {},
+        ),
         specs: JSON.stringify(p.specs.map(([label, value]) => ({ label, value }))),
         images: JSON.stringify([`/seed/${p.category}-a.webp`, `/seed/${p.category}-b.webp`]),
         warranty: p.warranty ?? "",
@@ -231,4 +304,14 @@ export function seedProducts(db: Database.Database) {
     }
   });
   run();
+}
+
+/** Adds the sample translations to sample products created before translations existed. */
+export function backfillSampleTranslations(db: Database.Database) {
+  const update = db.prepare("UPDATE products SET translations = ? WHERE name = ? AND translations = '{}'");
+  db.transaction(() => {
+    for (const [name, tr] of Object.entries(SAMPLE_TRANSLATIONS)) {
+      update.run(JSON.stringify({ rw: { description: tr.rw }, fr: { description: tr.fr } }), name);
+    }
+  })();
 }

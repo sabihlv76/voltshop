@@ -7,6 +7,7 @@ import { store } from "@/lib/config";
 import { alternates, getT } from "@/i18n/server";
 import { fmt, localePath } from "@/i18n/config";
 import { categoryLabel } from "@/i18n/dictionaries";
+import { localizeProduct } from "@/i18n/products";
 import { getAllProductSlugs, getProductBySlug, getRelatedProducts, type Product } from "@/lib/products";
 import { toLite } from "@/lib/lite";
 import { formatPrice } from "@/lib/format";
@@ -25,9 +26,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata(props: PageProps<"/[lang]/product/[slug]">): Promise<Metadata> {
   const { slug } = await props.params;
-  const p = await getProductBySlug(slug);
+  const found = await getProductBySlug(slug);
   const { t, locale } = await getT();
-  if (!p) return { title: t.meta.productNotFound };
+  if (!found) return { title: t.meta.productNotFound };
+  const p = localizeProduct(found, locale);
   const description = fmt(t.meta.productDescription, { name: p.name, price: formatPrice(p.price), description: p.description }).slice(0, 160);
   return {
     title: p.name,
@@ -47,11 +49,12 @@ export default function ProductPage(props: PageProps<"/[lang]/product/[slug]">) 
 
 async function ProductContent({ params }: Pick<PageProps<"/[lang]/product/[slug]">, "params">) {
   const { slug } = await params;
-  const product = await getProductBySlug(slug);
-  if (!product) notFound();
-  const related = await getRelatedProducts(product, 8);
-  const lite = toLite(product);
+  const found = await getProductBySlug(slug);
+  if (!found) notFound();
   const { t, locale } = await getT();
+  const product = localizeProduct(found, locale);
+  const related = (await getRelatedProducts(product, 8)).map((p) => localizeProduct(p, locale));
+  const lite = toLite(product);
   const to = (path: string) => localePath(locale, path);
   const whatsappText = encodeURIComponent(fmt(t.product.whatsappText, { store: store.name, name: product.name, price: formatPrice(product.price) }));
 

@@ -117,8 +117,17 @@ export async function saveProduct(_prev: ProductFormState, formData: FormData): 
   if (images.length === 0) return { error: "Add at least one photo.", fieldErrors: { images: "Add at least one photo" } };
 
 
+  // Optional Kinyarwanda / French name and description (empty = show the English text).
+  const translations: ProductInput["translations"] = {};
+  for (const lang of ["rw", "fr"] as const) {
+    const name = String(formData.get(`name_${lang}`) ?? "").trim().slice(0, 160);
+    const description = String(formData.get(`description_${lang}`) ?? "").trim().slice(0, 5000);
+    if (name || description) translations[lang] = { ...(name && { name }), ...(description && { description }) };
+  }
+
   const input: ProductInput = {
     ...d,
+    translations,
     specs,
     images,
     featured: formData.get("featured") === "on",

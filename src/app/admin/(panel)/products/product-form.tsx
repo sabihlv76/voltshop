@@ -186,6 +186,27 @@ export function ProductForm({ product }: { product?: Product }) {
                 placeholder="What makes it great? Who is it for? What's in the box?"
               />
             </Field>
+            <details className="group rounded-xl border border-border bg-bg/40 sm:col-span-2" open={!!(product?.translations?.rw || product?.translations?.fr)}>
+              <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium">
+                Kinyarwanda &amp; French (optional)
+                <span className="ml-2 text-xs font-normal text-muted">Leave empty to show the English text in that language.</span>
+              </summary>
+              <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-2">
+                {([
+                  ["rw", "Kinyarwanda"],
+                  ["fr", "French"],
+                ] as const).map(([lang, label]) => (
+                  <div key={lang} className="space-y-3">
+                    <Field label={`Name in ${label}`}>
+                      <input name={`name_${lang}`} defaultValue={product?.translations?.[lang]?.name ?? ""} className={input} placeholder={product?.name || "Same as English"} />
+                    </Field>
+                    <Field label={`Description in ${label}`}>
+                      <textarea name={`description_${lang}`} rows={4} defaultValue={product?.translations?.[lang]?.description ?? ""} className={input} />
+                    </Field>
+                  </div>
+                ))}
+              </div>
+            </details>
             <Field label="Condition">
               <select name="condition" defaultValue={product?.condition ?? "new"} className={input}>
                 <option value="new">New</option>

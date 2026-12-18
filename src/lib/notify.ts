@@ -44,8 +44,9 @@ const env = () => ({
   waAlertTemplate: process.env.WHATSAPP_ALERT_TEMPLATE,
   waAlertNumbers: list(process.env.WHATSAPP_ALERT_NUMBERS),
   waCustomerTemplate: process.env.WHATSAPP_CUSTOMER_TEMPLATE,
-  // Optional: language code of a Kinyarwanda version of the customer template (e.g. rw_RW).
+  // Optional: language codes of Kinyarwanda / French versions of the customer template (rw_RW, fr).
   waCustomerLangRw: process.env.WHATSAPP_CUSTOMER_TEMPLATE_LANG_RW,
+  waCustomerLangFr: process.env.WHATSAPP_CUSTOMER_TEMPLATE_LANG_FR,
 });
 
 const waReady = () => !!env().waToken && !!env().waPhoneId;
@@ -262,18 +263,21 @@ export async function notifyNewOrder(order: Order, lowStock: LowStock = []) {
   if (alertChannels().smsCustomers) {
     // Kept under 160 characters so it bills as a single SMS, in the language the customer shopped in.
     const track = `${siteUrl()}${localePath(order.locale, `/order/${order.id}`)}`;
-    const text =
-      order.locale === "rw"
-        ? `${store.name}: komande #${order.number} yakiriwe (${formatPrice(order.total)}). Turaguhamagara tuyemeze. Yikurikirane: ${track}`
-        : `${store.name}: order #${order.number} received (${formatPrice(order.total)}). We'll call to confirm delivery. Track: ${track}`;
+    const total = formatPrice(order.total);
+    const text = {
+      en: `${store.name}: order #${order.number} received (${total}). We'll call to confirm delivery. Track: ${track}`,
+      rw: `${store.name}: komande #${order.number} yakiriwe (${total}). Turaguhamagara tuyemeze. Yikurikirane: ${track}`,
+      // No "ç" or other accents outside the basic SMS alphabet, which would cut the limit to 70 characters.
+      fr: `${store.name}: commande #${order.number} recue (${total}). Nous vous appelons pour la livraison. Suivi: ${track}`,
+    }[order.locale];
     const r = await sendSms([order.phone], text);
     if (!r.ok) console.error(`[order alert] customer sms failed: ${r.detail}`);
     results.push(r);
   }
   if (alertChannels().whatsappCustomers) {
     // Customer receipt template: {{1}} first name, {{2}} order number, {{3}} total, {{4}} tracking link.
-    const { waCustomerTemplate, waCustomerLangRw, waLang } = env();
-    const lang = order.locale === "rw" && waCustomerLangRw ? waCustomerLangRw : waLang;
+    const { waCustomerTemplate, waCustomerLangRw, waCustomerLangFr, waLang } = env();
+    const lang = (order.locale === "rw" && waCustomerLangRw) || (order.locale === "fr" && waCustomerLangFr) || waLang;
     const r = await sendWhatsApp(
       [order.phone],
       waCustomerTemplate!,

@@ -1,17 +1,18 @@
 // Languages the storefront is available in. Every store page lives under its language:
-// /en/shop and /rw/shop. Old addresses without one (/shop) redirect to the shopper's
+// /en/shop, /rw/shop and /fr/shop. Old addresses without one (/shop) redirect to the shopper's
 // language. The admin portal stays in English.
-export const locales = ["en", "rw"] as const;
+export const locales = ["en", "rw", "fr"] as const;
 export type Locale = (typeof locales)[number];
 export const defaultLocale: Locale = "en";
 
 /** Cookie that remembers the language a shopper picked. */
 export const LOCALE_COOKIE = "volt_lang";
 
-export const localeNames: Record<Locale, string> = { en: "English", rw: "Kinyarwanda" };
+/** Each language's name in that language, for the language menu. */
+export const localeNames: Record<Locale, string> = { en: "English", rw: "Kinyarwanda", fr: "Français" };
 /** Values for <html lang> and Open Graph. */
-export const htmlLang: Record<Locale, string> = { en: "en", rw: "rw" };
-export const ogLocale: Record<Locale, string> = { en: "en_RW", rw: "rw_RW" };
+export const htmlLang: Record<Locale, string> = { en: "en", rw: "rw", fr: "fr" };
+export const ogLocale: Record<Locale, string> = { en: "en_RW", rw: "rw_RW", fr: "fr_RW" };
 
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (locales as readonly string[]).includes(value);
@@ -24,7 +25,7 @@ export function localePath(locale: Locale, path: string) {
 
 /** Removes a language prefix: "/rw/shop" → "/shop", "/en" → "/". */
 export function stripLocale(pathname: string) {
-  const m = pathname.match(/^\/(en|rw)(?=\/|$)/);
+  const m = pathname.match(/^\/(en|rw|fr)(?=\/|$)/);
   if (!m) return pathname;
   return pathname.slice(m[0].length) || "/";
 }

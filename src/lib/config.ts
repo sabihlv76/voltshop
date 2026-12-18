@@ -21,14 +21,14 @@ export const store = {
 } as const;
 
 export const categories = [
-  { slug: "phones", name: "Phones", emoji: "📱" },
-  { slug: "laptops", name: "Laptops", emoji: "💻" },
-  { slug: "tablets", name: "Tablets", emoji: "📲" },
-  { slug: "audio", name: "Audio", emoji: "🎧" },
-  { slug: "watches", name: "Smartwatches", emoji: "⌚" },
-  { slug: "gaming", name: "Gaming", emoji: "🎮" },
-  { slug: "tv", name: "TV & Display", emoji: "📺" },
-  { slug: "accessories", name: "Accessories", emoji: "🔌" },
+  { slug: "phones", name: "Phones" },
+  { slug: "laptops", name: "Laptops" },
+  { slug: "tablets", name: "Tablets" },
+  { slug: "audio", name: "Audio" },
+  { slug: "watches", name: "Smartwatches" },
+  { slug: "gaming", name: "Gaming" },
+  { slug: "tv", name: "TV & Display" },
+  { slug: "accessories", name: "Accessories" },
 ] as const;
 
 export type CategorySlug = (typeof categories)[number]["slug"];

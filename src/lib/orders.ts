@@ -140,6 +140,14 @@ export function getOrder(id: string): Order | null {
   return row ? toOrder(row, itemsFor(row.id)) : null;
 }
 
+/** For "Track your order": both the number and the phone must match. */
+export function findOrderForTracking(number: number, phone: string): { id: string; locale: Locale } | null {
+  const row = db().prepare("SELECT id, locale FROM orders WHERE number = ? AND phone = ?").get(number, phone) as
+    | { id: string; locale: string }
+    | undefined;
+  return row ? { id: row.id, locale: isLocale(row.locale) ? row.locale : "en" } : null;
+}
+
 export function listOrders(status?: string): Order[] {
   const rows = (
     status

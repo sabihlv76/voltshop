@@ -4,6 +4,10 @@ import { db } from "./db";
 
 export type Spec = { label: string; value: string };
 
+/** Optional Kinyarwanda / French versions of a product's text, entered in the admin portal. */
+export type ProductTranslation = { name?: string; description?: string };
+export type ProductTranslations = Partial<Record<"rw" | "fr", ProductTranslation>>;
+
 export type Product = {
   id: number;
   slug: string;
@@ -14,6 +18,7 @@ export type Product = {
   compareAtPrice: number | null;
   stock: number;
   description: string;
+  translations: ProductTranslations;
   specs: Spec[];
   images: string[];
   videoUrl: string | null;
@@ -35,6 +40,7 @@ type Row = {
   compare_at_price: number | null;
   stock: number;
   description: string;
+  translations: string | null;
   specs: string;
   images: string;
   video_url: string | null;
@@ -57,6 +63,7 @@ export function toProduct(r: Row): Product {
     compareAtPrice: r.compare_at_price,
     stock: r.stock,
     description: r.description,
+    translations: JSON.parse(r.translations || "{}"),
     specs: JSON.parse(r.specs || "[]"),
     images: JSON.parse(r.images || "[]"),
     videoUrl: r.video_url,
@@ -93,7 +100,7 @@ export async function getProducts(query: ProductQuery = {}): Promise<Product[]> 
     params.category = query.category;
   }
   if (query.q) {
-    where.push("(name LIKE @q OR brand LIKE @q OR category LIKE @q OR description LIKE @q)");
+    where.push("(name LIKE @q OR brand LIKE @q OR category LIKE @q OR description LIKE @q OR translations LIKE @q)");
     params.q = `%${query.q.trim()}%`;
   }
   const order =
@@ -172,6 +179,16 @@ export async function getCategoryCounts(): Promise<Record<string, number>> {
   return Object.fromEntries(rows.map((r) => [r.category, r.n]));
 }
 
+/** Brands in the catalogue, most products first (for "Shop by brand"). */
+export async function getBrands(limit = 12): Promise<{ brand: string; count: number }[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(PRODUCTS_TAG);
+  return db()
+    .prepare("SELECT brand, COUNT(*) AS count FROM products WHERE active = 1 AND brand != '' GROUP BY brand ORDER BY count DESC, brand LIMIT ?")
+    .all(limit) as { brand: string; count: number }[];
+}
+
 /** Fresh (uncached) prices and stock, used at checkout so totals can't be tampered with. */
 export function getProductsByIdsFresh(ids: number[]): Product[] {
   if (ids.length === 0) return [];
@@ -216,6 +233,7 @@ function toParams(input: ProductInput) {
     compareAt: input.compareAtPrice,
     stock: input.stock,
     description: input.description,
+    translations: JSON.stringify(input.translations ?? {}),
     specs: JSON.stringify(input.specs),
     images: JSON.stringify(input.images),
     videoUrl: input.videoUrl,
@@ -230,9 +248,9 @@ function toParams(input: ProductInput) {
 export function adminCreateProduct(input: ProductInput, baseSlug: string): number {
   const result = db()
     .prepare(
-      `INSERT INTO products (slug, name, brand, category, price, compare_at_price, stock, description, specs, images,
+      `INSERT INTO products (slug, name, brand, category, price, compare_at_price, stock, description, translations, specs, images,
         video_url, condition, warranty, featured, deal_ends_at, active)
-       VALUES (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @specs, @images,
+       VALUES (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @translations, @specs, @images,
         @videoUrl, @condition, @warranty, @featured, @dealEndsAt, @active)`,
     )
     .run({ ...toParams(input), slug: uniqueSlug(baseSlug) });
@@ -243,7 +261,7 @@ export function adminUpdateProduct(id: number, input: ProductInput, baseSlug: st
   db()
     .prepare(
       `UPDATE products SET slug=@slug, name=@name, brand=@brand, category=@category, price=@price,
-        compare_at_price=@compareAt, stock=@stock, description=@description, specs=@specs, images=@images,
+        compare_at_price=@compareAt, stock=@stock, description=@description, translations=@translations, specs=@specs, images=@images,
         video_url=@videoUrl, condition=@condition, warranty=@warranty, featured=@featured,
         deal_ends_at=@dealEndsAt, active=@active, updated_at=datetime('now')
        WHERE id=@id`,

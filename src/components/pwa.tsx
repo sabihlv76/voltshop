@@ -63,7 +63,7 @@ export function InstallPrompt({ storeName }: { storeName: string }) {
   };
 
   return (
-    <div className="fixed inset-x-3 top-[calc(72px+env(safe-area-inset-top))] z-[55] mx-auto max-w-md md:top-auto md:bottom-6 rounded-2xl border border-border bg-surface-2 p-4 shadow-2xl shadow-black/40 md:bottom-6">
+    <div className="fixed inset-x-3 top-[calc(108px+env(safe-area-inset-top))] z-[55] mx-auto max-w-md md:top-auto md:bottom-6 rounded-2xl border border-border bg-surface-2 p-4 shadow-2xl shadow-black/40 md:bottom-6">
       <button aria-label={t.pwa.close} onClick={dismiss} className="absolute right-3 top-3 text-muted hover:text-text">
         <X className="size-4" />
       </button>

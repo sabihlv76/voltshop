@@ -5,6 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Search, X } from "lucide-react";
 import { categories } from "@/lib/config";
 import { useI18n } from "@/i18n/client";
+import { CategoryIcon } from "./category-icon";
 
 const sorts = ["new", "popular", "price-asc", "price-desc"] as const;
 
@@ -73,7 +74,7 @@ export function ShopFilters() {
         </Chip>
         {categories.map((c) => (
           <Chip key={c.slug} active={category === c.slug} onClick={() => update({ category: c.slug })}>
-            {c.emoji} {t.categories[c.slug]}
+            <CategoryIcon slug={c.slug} className="size-4" /> {t.categories[c.slug]}
           </Chip>
         ))}
       </div>
@@ -86,7 +87,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     <button
       onClick={onClick}
       aria-pressed={active}
-      className={`shrink-0 rounded-full border px-4 py-2 text-sm font-medium transition ${
+      className={`flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition ${
         active ? "border-accent bg-accent text-white" : "border-border bg-surface text-muted hover:text-text"
       }`}
     >

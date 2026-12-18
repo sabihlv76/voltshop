@@ -4,6 +4,7 @@ import { categories } from "@/lib/config";
 import { alternates, getT } from "@/i18n/server";
 import { fmt } from "@/i18n/config";
 import { categoryLabel } from "@/i18n/dictionaries";
+import { localizeProduct } from "@/i18n/products";
 import { getProducts, type ProductQuery } from "@/lib/products";
 import { InfiniteGrid } from "@/components/infinite-grid";
 import { ProductGridSkeleton } from "@/components/product-card";
@@ -40,8 +41,8 @@ async function Results({ searchParams }: Pick<PageProps<"/[lang]/shop">, "search
     q: q || undefined,
     sort: SORTS.includes(sort as (typeof SORTS)[number]) ? sort : "new",
   };
-  const products = await getProducts(query);
-  const { t } = await getT();
+  const { t, locale } = await getT();
+  const products = (await getProducts(query)).map((p) => localizeProduct(p, locale));
   const heading = q ? fmt(t.shop.resultsFor, { q }) : query.category ? categoryLabel(t, query.category) : t.shop.allProducts;
 
   return (

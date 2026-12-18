@@ -1,35 +1,42 @@
 @import "tailwindcss";
 
-/* Dark is the default theme. Light theme is set with <html data-theme="light">. */
+/* `dark:` follows the site's own theme switch, not only the system setting. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Light is the default theme. Dark theme is set with <html data-theme="dark">. */
 :root {
-  --bg: #0b0d12;
-  --surface: #12151c;
-  --surface-2: #1a1e27;
-  --border: #252a35;
-  --text: #f5f7fa;
-  --muted: #9aa3b2;
-  --accent: #2f6bff;
-  --accent-hover: #4a80ff;
+  --bg: #f5f7fb;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --border: #e3e7ee;
+  --text: #0e1525;
+  --muted: #5d6779;
+  --accent: #2453f0;
+  --accent-hover: #1a40cc;
   --accent-contrast: #ffffff;
-  --success: #00e58f;
-  --deal: #ff5c39;
-  --warning: #ffb020;
-  color-scheme: dark;
+  --success: #0c8a4f;
+  --deal: #e0402a;
+  --warning: #b45309;
+  /* Brand: deep ink for dark sections, lime "spark" from the logo for highlights. */
+  --ink: #0e1525;
+  --spark: #b8f34a;
+  color-scheme: light;
 }
 
-[data-theme="light"] {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --border: #dfe3ea;
-  --text: #0b0d12;
-  --muted: #5b6474;
-  --accent: #2459e8;
-  --accent-hover: #1b47c4;
-  --success: #00995e;
-  --deal: #e8461f;
-  --warning: #b86e00;
-  color-scheme: light;
+[data-theme="dark"] {
+  --bg: #0b0f19;
+  --surface: #121826;
+  --surface-2: #1a2233;
+  --border: #253046;
+  --text: #f3f5f9;
+  --muted: #98a2b5;
+  --accent: #4a74ff;
+  --accent-hover: #6a8cff;
+  --success: #2fd48a;
+  --deal: #ff6a4d;
+  --warning: #f5a524;
+  --ink: #070a12;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -45,6 +52,8 @@
   --color-success: var(--success);
   --color-deal: var(--deal);
   --color-warning: var(--warning);
+  --color-ink: var(--ink);
+  --color-spark: var(--spark);
   --font-sans: var(--font-inter);
   --font-display: var(--font-space-grotesk);
   --font-mono: var(--font-jetbrains-mono);

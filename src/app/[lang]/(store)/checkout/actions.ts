@@ -9,6 +9,7 @@ import { createOrder, OutOfStockError } from "@/lib/orders";
 import { getProductsByIdsFresh, PRODUCTS_TAG } from "@/lib/products";
 import { createPaymentLink, onlinePaymentsEnabled } from "@/lib/payments";
 import { notifyNewOrder } from "@/lib/notify";
+import { normalizeRwandaPhone } from "@/lib/phone";
 import { defaultLocale, fmt, isLocale, localePath, type Locale } from "@/i18n/config";
 import { getDictionary, type Dictionary } from "@/i18n/dictionaries";
 
@@ -18,13 +19,6 @@ export type CheckoutState = {
   /** Echoed back so the form keeps what the customer typed. */
   values?: Record<string, string>;
 };
-
-/** Accepts 07XXXXXXXX, 7XXXXXXXX, 2507XXXXXXXX or +2507XXXXXXXX. Returns +2507XXXXXXXX. */
-function normalizeRwandaPhone(input: string) {
-  const digits = input.replace(/\D/g, "");
-  const local = digits.startsWith("250") ? digits.slice(3) : digits.startsWith("0") ? digits.slice(1) : digits;
-  return /^7[2389]\d{7}$/.test(local) ? `+250${local}` : null;
-}
 
 const makeSchema = (e: Dictionary["checkout"]["errors"]) => z.object({
   name: z.string().trim().min(2, e.name).max(80),

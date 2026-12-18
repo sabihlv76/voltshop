@@ -39,7 +39,7 @@ function routeLocale(request: NextRequest) {
 function preferredLocale(request: NextRequest): Locale {
   const saved = request.cookies.get(LOCALE_COOKIE)?.value;
   if (isLocale(saved)) return saved;
-  // e.g. "rw-RW,rw;q=0.9,en;q=0.8": use Kinyarwanda only if it ranks above English.
+  // e.g. "rw-RW,rw;q=0.9,en;q=0.8": the highest-ranked language we have wins.
   const ranked = (request.headers.get("accept-language") ?? "")
     .split(",")
     .map((part) => {
@@ -47,9 +47,9 @@ function preferredLocale(request: NextRequest): Locale {
       const q = Number(params.find((p) => p.trim().startsWith("q="))?.split("=")[1] ?? 1);
       return { lang: tag.split("-")[0], q: Number.isFinite(q) ? q : 0 };
     })
-    .filter((x) => x.lang === "rw" || x.lang === "en")
+    .filter((x) => isLocale(x.lang))
     .sort((a, b) => b.q - a.q);
-  return ranked[0]?.lang === "rw" ? "rw" : defaultLocale;
+  return isLocale(ranked[0]?.lang) ? ranked[0].lang : defaultLocale;
 }
 
 export const config = {

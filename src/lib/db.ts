@@ -2,7 +2,7 @@ import "server-only";
 import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
-import { seedProducts } from "./seed";
+import { backfillSampleTranslations, seedProducts } from "./seed";
 
 /**
  * SQLite database (one file, no server to run).
@@ -79,6 +79,13 @@ function open() {
   const orderColumns = db.prepare("PRAGMA table_info(orders)").all() as { name: string }[];
   if (!orderColumns.some((c) => c.name === "locale")) {
     db.exec("ALTER TABLE orders ADD COLUMN locale TEXT NOT NULL DEFAULT 'en'");
+  }
+
+  // Added later: Kinyarwanda / French product names and descriptions, as JSON.
+  const productColumns = db.prepare("PRAGMA table_info(products)").all() as { name: string }[];
+  if (!productColumns.some((c) => c.name === "translations")) {
+    db.exec("ALTER TABLE products ADD COLUMN translations TEXT NOT NULL DEFAULT '{}'");
+    backfillSampleTranslations(db);
   }
 
   const { n } = db.prepare("SELECT COUNT(*) AS n FROM products").get() as { n: number };
