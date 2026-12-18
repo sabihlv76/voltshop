@@ -12,11 +12,13 @@ import type { Order } from "./orders";
  *             SMS_PROVIDER=africastalking  AT_USERNAME, AT_API_KEY, AT_SENDER
  *             ALERT_PHONES=+250788000000,+250722000000
  *   Email     RESEND_API_KEY, ALERT_EMAIL_FROM, ALERT_EMAILS
+ *   WhatsApp  WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_ALERT_TEMPLATE,
+ *             WHATSAPP_ALERT_NUMBERS  (Meta WhatsApp Cloud API, approved template)
  *
  * Sending never throws: a failed alert is logged and must never break an order.
  */
 
-export type Channel = "telegram" | "sms" | "email";
+export type Channel = "telegram" | "sms" | "email" | "whatsapp";
 export type ChannelResult = { channel: Channel; ok: boolean; detail: string };
 
 const list = (v?: string) =>
@@ -34,7 +36,16 @@ const env = () => ({
   emailFrom: process.env.ALERT_EMAIL_FROM,
   alertEmails: list(process.env.ALERT_EMAILS),
   smsCustomers: process.env.SMS_NOTIFY_CUSTOMERS === "true",
+  waToken: process.env.WHATSAPP_TOKEN,
+  waPhoneId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  waVersion: process.env.WHATSAPP_API_VERSION || "v26.0",
+  waLang: process.env.WHATSAPP_TEMPLATE_LANG || "en",
+  waAlertTemplate: process.env.WHATSAPP_ALERT_TEMPLATE,
+  waAlertNumbers: list(process.env.WHATSAPP_ALERT_NUMBERS),
+  waCustomerTemplate: process.env.WHATSAPP_CUSTOMER_TEMPLATE,
 });
+
+const waReady = () => !!env().waToken && !!env().waPhoneId;
 
 function smsReady() {
   const e = env();
@@ -52,6 +63,8 @@ export function alertChannels() {
     smsProvider: e.smsProvider || null,
     smsCustomers: smsReady() && e.smsCustomers,
     email: !!e.resendKey && !!e.emailFrom && e.alertEmails.length > 0,
+    whatsapp: waReady() && !!e.waAlertTemplate && e.waAlertNumbers.length > 0,
+    whatsappCustomers: waReady() && !!e.waCustomerTemplate,
   };
 }
 
@@ -131,6 +144,39 @@ async function sendEmail(subject: string, html: string): Promise<ChannelResult> 
   }
 }
 
+/** WhatsApp template parameters can't contain new lines, tabs or long runs of spaces. */
+const waParam = (text: string) =>
+  text.replace(/[\r\n\t]+/g, " · ").replace(/ {2,}/g, " ").trim().slice(0, 900) || "-";
+
+/**
+ * Sends an approved WhatsApp template (business-started chats must use one).
+ * `params` fill the template body's {{1}}, {{2}}, … in order.
+ */
+async function sendWhatsApp(to: string[], template: string, params: string[]): Promise<ChannelResult> {
+  const { waToken, waPhoneId, waVersion, waLang } = env();
+  try {
+    for (const number of to) {
+      await post(`https://graph.facebook.com/${waVersion}/${waPhoneId}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${waToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          messaging_product: "whatsapp",
+          to: number.replace(/\D/g, ""), // international format, digits only: 250788123456
+          type: "template",
+          template: {
+            name: template,
+            language: { code: waLang },
+            components: [{ type: "body", parameters: params.map((text) => ({ type: "text", text: waParam(text) })) }],
+          },
+        }),
+      });
+    }
+    return { channel: "whatsapp", ok: true, detail: `sent to ${to.length} number(s)` };
+  } catch (e) {
+    return { channel: "whatsapp", ok: false, detail: (e as Error).message };
+  }
+}
+
 // ---------- Messages ----------
 
 type LowStock = { name: string; stock: number }[];
@@ -178,15 +224,28 @@ function ownerMessages(kind: "new" | "paid", order: Order, lowStock: LowStock = 
       <p><a href="${adminLink}">Open orders in the admin portal</a></p>
     </div>`;
 
-  return { subject: title, sms, telegram, email };
+  // Fills the order alert template: {{1}} headline, {{2}} total and payment,
+  // {{3}} customer, {{4}} delivery address, {{5}} items (and low-stock warning).
+  const whatsapp = [
+    title.replace(/^\S+ /, ""), // drop the emoji
+    `${formatPrice(order.total)} (${payLabel(order)})`,
+    `${order.customerName}, ${order.phone}`,
+    `${order.zone}: ${order.address}${order.notes ? ` (note: ${order.notes})` : ""}`,
+    items.join(", ") + (lowStock.length ? `. Low stock: ${lowStock.map((p) => `${p.name} (${p.stock} left)`).join(", ")}` : ""),
+  ];
+
+  return { subject: title, sms, telegram, email, whatsapp };
 }
 
-async function sendToOwner(msg: { subject: string; sms: string; telegram: string; email: string }) {
+type OwnerMessages = ReturnType<typeof ownerMessages>;
+
+async function sendToOwner(msg: OwnerMessages) {
   const ch = alertChannels();
   const jobs: Promise<ChannelResult>[] = [];
   if (ch.telegram) jobs.push(sendTelegram(msg.telegram));
   if (ch.sms) jobs.push(sendSms(env().alertPhones, msg.sms));
   if (ch.email) jobs.push(sendEmail(msg.subject, msg.email));
+  if (ch.whatsapp) jobs.push(sendWhatsApp(env().waAlertNumbers, env().waAlertTemplate!, msg.whatsapp));
   const results = await Promise.all(jobs);
   for (const r of results) if (!r.ok) console.error(`[order alert] ${r.channel} failed: ${r.detail}`);
   return results;
@@ -202,6 +261,17 @@ export async function notifyNewOrder(order: Order, lowStock: LowStock = []) {
     const text = `${store.name}: order #${order.number} received (${formatPrice(order.total)}). We'll call to confirm delivery. Track: ${siteUrl()}/order/${order.id}`;
     const r = await sendSms([order.phone], text);
     if (!r.ok) console.error(`[order alert] customer sms failed: ${r.detail}`);
+    results.push(r);
+  }
+  if (alertChannels().whatsappCustomers) {
+    // Customer receipt template: {{1}} first name, {{2}} order number, {{3}} total, {{4}} tracking link.
+    const r = await sendWhatsApp([order.phone], env().waCustomerTemplate!, [
+      order.customerName.split(" ")[0],
+      `#${order.number}`,
+      formatPrice(order.total),
+      `${siteUrl()}/order/${order.id}`,
+    ]);
+    if (!r.ok) console.error(`[order alert] customer whatsapp failed: ${r.detail}`);
     results.push(r);
   }
   return results;
@@ -234,5 +304,11 @@ export async function sendTestAlert(): Promise<ChannelResult[]> {
     items: [{ productId: null, name: "Sample product", image: null, price: 520000, quantity: 1 }],
   };
   const msg = ownerMessages("new", sample);
-  return sendToOwner({ ...msg, subject: `[Test] ${msg.subject}`, sms: `[Test] ${msg.sms}`, telegram: `🧪 <b>Test alert</b>\n\n${msg.telegram}` });
+  return sendToOwner({
+    ...msg,
+    subject: `[Test] ${msg.subject}`,
+    sms: `[Test] ${msg.sms}`,
+    telegram: `🧪 <b>Test alert</b>\n\n${msg.telegram}`,
+    whatsapp: [`[Test] ${msg.whatsapp[0]}`, ...msg.whatsapp.slice(1)],
+  });
 }

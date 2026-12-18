@@ -1,18 +1,32 @@
 "use client";
 
 import { useActionState } from "react";
-import { Bell, CheckCircle2, CircleAlert, Loader2, Mail, MessageSquare, Send } from "lucide-react";
+import { Bell, CheckCircle2, CircleAlert, Loader2, Mail, MessageCircle, MessageSquare, Send } from "lucide-react";
 import { testAlerts, type TestAlertState } from "../actions";
 
-type Channels = { telegram: boolean; sms: boolean; smsProvider: string | null; smsCustomers: boolean; email: boolean };
+type Channels = {
+  telegram: boolean;
+  sms: boolean;
+  smsProvider: string | null;
+  smsCustomers: boolean;
+  email: boolean;
+  whatsapp: boolean;
+  whatsappCustomers: boolean;
+};
 
-const labels = { telegram: "Telegram", sms: "SMS", email: "Email" } as const;
+const labels = { telegram: "Telegram", whatsapp: "WhatsApp", sms: "SMS", email: "Email" } as const;
 
 export function AlertsCard({ channels }: { channels: Channels }) {
   const [state, action, pending] = useActionState<TestAlertState>(testAlerts, {});
-  const any = channels.telegram || channels.sms || channels.email;
+  const any = channels.telegram || channels.sms || channels.email || channels.whatsapp;
   const rows = [
     { key: "telegram", icon: Send, on: channels.telegram, hint: "Free, instant messages on your phone" },
+    {
+      key: "whatsapp",
+      icon: MessageCircle,
+      on: channels.whatsapp,
+      hint: `Via Meta's WhatsApp Cloud API${channels.whatsappCustomers ? " · customers get a WhatsApp receipt" : ""}`,
+    },
     {
       key: "sms",
       icon: MessageSquare,

@@ -57,6 +57,7 @@ Get a message the moment someone orders, and again when an online MoMo payment i
 | Telegram | Free | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` |
 | SMS (Pindo or Africa's Talking) | Paid per SMS | `SMS_PROVIDER`, the provider's keys, `ALERT_PHONES` |
 | Email (Resend) | Free tier | `RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAILS` |
+| WhatsApp (Meta Cloud API) | Small fee per message | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ALERT_TEMPLATE`, `WHATSAPP_ALERT_NUMBERS` |
 
 Turn on as many as you like; `.env.example` explains each setting. Set `SMS_NOTIFY_CUSTOMERS=true` to also text customers a receipt with a link to track their order (kept under 160 characters, so it bills as one SMS).
 
@@ -65,6 +66,35 @@ After changing the settings, restart the store, open the admin dashboard and cli
 Alerts are sent in the background, so a slow or failing provider never blocks or breaks an order. Failures are written to the server log as `[order alert] … failed`. New orders also always appear in **Admin → Orders**, alert or not.
 
 **Telegram setup (about 2 minutes):** in Telegram, message **@BotFather**, send `/newbot` and copy the token. Send any message to your new bot, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the number after `"chat":{"id":`. To alert a group (e.g. you and your staff), add the bot to the group and use the group's id (it starts with `-`).
+
+### WhatsApp alerts
+
+WhatsApp only lets a business start a chat with a **message template** that Meta has approved, so setup has a few more steps than Telegram:
+
+1. **Create the app.** At [developers.facebook.com](https://developers.facebook.com), create an app of type **Business** and add the **WhatsApp** product. Meta gives you a free test number straight away. Add your own phone as a test recipient there. To send from your own business number instead, register it under WhatsApp → API Setup.
+2. **Get the two IDs.** Copy the **Phone number ID** into `WHATSAPP_PHONE_NUMBER_ID`. The temporary token shown there expires after 24 hours, so for real use create a permanent one: in Business Settings → System users, add a system user, give it the WhatsApp app with `whatsapp_business_messaging` permission, and generate a token. Put it in `WHATSAPP_TOKEN`.
+3. **Create the order alert template.** In WhatsApp Manager → Message templates, create one with category **Utility**, language **English**, name `order_alert`, and this body:
+
+   ```
+   Store alert: {{1}}
+   Total: {{2}}
+   Customer: {{3}}
+   Deliver to: {{4}}
+   Items: {{5}}
+   Open your admin portal to handle this order.
+   ```
+
+   Meta asks for sample values. Use something like `New order #10001` / `RWF 520,000 (MTN MoMo · not paid yet)` / `Aline Uwase, +250781234567` / `Kigali: Kicukiro, Niboye` / `1 × Samsung Galaxy A55`. Approval usually takes minutes to a few hours.
+4. **Optional customer receipt.** Create a second Utility template, e.g. `order_received`, and set `WHATSAPP_CUSTOMER_TEMPLATE=order_received`:
+
+   ```
+   Hi {{1}}, thank you for shopping with VoltShop! Your order {{2}} for {{3}} has been received and we will call you soon to confirm delivery. Track it here: {{4}}
+   Reply to this message if you have any questions.
+   ```
+
+5. **Set the numbers and test.** Set `WHATSAPP_ALERT_NUMBERS` (e.g. `+250788123456,+250722123456`), restart, and click **Send test alert**. If the template name or language doesn't match what Meta approved, the test shows Meta's error message.
+
+The variables must stay in this order, because the store fills them in this order. You can change the fixed words around them, as long as Meta approves the result. If you approved the template in another language, set `WHATSAPP_TEMPLATE_LANG` (e.g. `fr`). Meta charges per template message; see its WhatsApp pricing page for Rwanda.
 
 ## Deploying
 
@@ -91,7 +121,6 @@ public/sw.js            service worker (offline caching and push notifications)
 
 ## Next steps worth adding
 
-- WhatsApp alerts (needs a Meta WhatsApp Business account and approved message templates)
 - Push notifications for deals and order updates (`web-push`; the service worker already handles them)
 - Kinyarwanda and French translations
 - Customer accounts and order history
