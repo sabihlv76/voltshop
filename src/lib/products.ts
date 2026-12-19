@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { db } from "./db";
+import { iso, query, run, transaction, type Db, type Params } from "./db";
 
 export type Spec = { label: string; value: string };
 
@@ -47,9 +47,9 @@ type Row = {
   condition: Product["condition"];
   warranty: string;
   featured: number;
-  deal_ends_at: string | null;
+  deal_ends_at: Date | string | null;
   active: number;
-  created_at: string;
+  created_at: Date | string;
 };
 
 export function toProduct(r: Row): Product {
@@ -70,9 +70,9 @@ export function toProduct(r: Row): Product {
     condition: r.condition,
     warranty: r.warranty,
     featured: !!r.featured,
-    dealEndsAt: r.deal_ends_at,
+    dealEndsAt: iso(r.deal_ends_at),
     active: !!r.active,
-    createdAt: r.created_at,
+    createdAt: iso(r.created_at)!,
   };
 }
 
@@ -86,54 +86,53 @@ export type ProductQuery = {
   limit?: number;
 };
 
+async function products(sql: string, params?: Params) {
+  return (await query<Row>(sql, params)).map(toProduct);
+}
+
 // ---------- Storefront (cached) ----------
 
-export async function getProducts(query: ProductQuery = {}): Promise<Product[]> {
+export async function getProducts(q: ProductQuery = {}): Promise<Product[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
 
   const where = ["active = 1"];
-  const params: Record<string, unknown> = {};
-  if (query.category) {
-    where.push("category = @category");
-    params.category = query.category;
+  const params: Params = [];
+  if (q.category) {
+    params.push(q.category);
+    where.push(`category = $${params.length}`);
   }
-  if (query.q) {
-    where.push("(name LIKE @q OR brand LIKE @q OR category LIKE @q OR description LIKE @q OR translations LIKE @q)");
-    params.q = `%${query.q.trim()}%`;
+  if (q.q) {
+    params.push(`%${q.q.trim()}%`);
+    const n = `$${params.length}`;
+    where.push(`(name ILIKE ${n} OR brand ILIKE ${n} OR category ILIKE ${n} OR description ILIKE ${n} OR translations ILIKE ${n})`);
   }
   const order =
-    query.sort === "price-asc"
+    q.sort === "price-asc"
       ? "price ASC"
-      : query.sort === "price-desc"
+      : q.sort === "price-desc"
         ? "price DESC"
-        : query.sort === "popular"
-          ? "featured DESC, (compare_at_price - price) DESC"
+        : q.sort === "popular"
+          ? "featured DESC, (compare_at_price - price) DESC NULLS LAST"
           : "created_at DESC, id DESC";
-  const limit = query.limit ? `LIMIT ${Math.min(Math.max(1, query.limit), 500)}` : "";
-  const rows = db()
-    .prepare(`SELECT * FROM products WHERE ${where.join(" AND ")} ORDER BY stock = 0, ${order} ${limit}`)
-    .all(params) as Row[];
-  return rows.map(toProduct);
+  const limit = q.limit ? `LIMIT ${Math.min(Math.max(1, Math.floor(q.limit)), 500)}` : "";
+  return products(`SELECT * FROM products WHERE ${where.join(" AND ")} ORDER BY stock = 0, ${order} ${limit}`, params);
 }
 
 export async function getProductBySlug(slug: string): Promise<Product | null> {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  const row = db().prepare("SELECT * FROM products WHERE slug = ? AND active = 1").get(slug) as Row | undefined;
-  return row ? toProduct(row) : null;
+  const [p] = await products("SELECT * FROM products WHERE slug = $1 AND active = 1", [slug]);
+  return p ?? null;
 }
 
 export async function getFeaturedProducts(limit = 8): Promise<Product[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  const rows = db()
-    .prepare("SELECT * FROM products WHERE active = 1 AND featured = 1 ORDER BY stock = 0, updated_at DESC LIMIT ?")
-    .all(limit) as Row[];
-  return rows.map(toProduct);
+  return products("SELECT * FROM products WHERE active = 1 AND featured = 1 ORDER BY stock = 0, updated_at DESC LIMIT $1", [limit]);
 }
 
 /** Products with a running flash deal. The countdown itself runs in the browser. */
@@ -141,31 +140,27 @@ export async function getDeals(limit = 12): Promise<Product[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag(PRODUCTS_TAG);
-  const rows = db()
-    .prepare(
-      `SELECT * FROM products
-       WHERE active = 1 AND deal_ends_at IS NOT NULL AND deal_ends_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
-       ORDER BY deal_ends_at ASC LIMIT ?`,
-    )
-    .all(limit) as Row[];
-  return rows.map(toProduct);
+  return products(
+    "SELECT * FROM products WHERE active = 1 AND deal_ends_at > now() ORDER BY deal_ends_at ASC LIMIT $1",
+    [limit],
+  );
 }
 
 export async function getRelatedProducts(product: Pick<Product, "id" | "category">, limit = 8) {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  const rows = db()
-    .prepare("SELECT * FROM products WHERE active = 1 AND category = ? AND id != ? ORDER BY stock = 0, featured DESC LIMIT ?")
-    .all(product.category, product.id, limit) as Row[];
-  return rows.map(toProduct);
+  return products(
+    "SELECT * FROM products WHERE active = 1 AND category = $1 AND id != $2 ORDER BY stock = 0, featured DESC LIMIT $3",
+    [product.category, product.id, limit],
+  );
 }
 
 export async function getAllProductSlugs(): Promise<string[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  const rows = db().prepare("SELECT slug FROM products WHERE active = 1").all() as { slug: string }[];
+  const rows = await query<{ slug: string }>("SELECT slug FROM products WHERE active = 1");
   return rows.map((r) => r.slug);
 }
 
@@ -173,9 +168,9 @@ export async function getCategoryCounts(): Promise<Record<string, number>> {
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  const rows = db()
-    .prepare("SELECT category, COUNT(*) AS n FROM products WHERE active = 1 GROUP BY category")
-    .all() as { category: string; n: number }[];
+  const rows = await query<{ category: string; n: number }>(
+    "SELECT category, COUNT(*)::int AS n FROM products WHERE active = 1 GROUP BY category",
+  );
   return Object.fromEntries(rows.map((r) => [r.category, r.n]));
 }
 
@@ -184,95 +179,96 @@ export async function getBrands(limit = 12): Promise<{ brand: string; count: num
   "use cache";
   cacheLife("hours");
   cacheTag(PRODUCTS_TAG);
-  return db()
-    .prepare("SELECT brand, COUNT(*) AS count FROM products WHERE active = 1 AND brand != '' GROUP BY brand ORDER BY count DESC, brand LIMIT ?")
-    .all(limit) as { brand: string; count: number }[];
+  return query<{ brand: string; count: number }>(
+    "SELECT brand, COUNT(*)::int AS count FROM products WHERE active = 1 AND brand != '' GROUP BY brand ORDER BY count DESC, brand LIMIT $1",
+    [limit],
+  );
 }
 
 /** Fresh (uncached) prices and stock, used at checkout so totals can't be tampered with. */
-export function getProductsByIdsFresh(ids: number[]): Product[] {
+export async function getProductsByIdsFresh(ids: number[]): Promise<Product[]> {
   if (ids.length === 0) return [];
-  const rows = db()
-    .prepare(`SELECT * FROM products WHERE active = 1 AND id IN (${ids.map(() => "?").join(",")})`)
-    .all(...ids) as Row[];
-  return rows.map(toProduct);
+  return products(`SELECT * FROM products WHERE active = 1 AND id IN (${ids.map((_, i) => `$${i + 1}`).join(",")})`, ids);
 }
 
 // ---------- Admin (uncached) ----------
 
-export function adminListProducts(q?: string): Product[] {
-  const rows = q
-    ? (db()
-        .prepare("SELECT * FROM products WHERE name LIKE @q OR brand LIKE @q OR category LIKE @q ORDER BY id DESC")
-        .all({ q: `%${q}%` }) as Row[])
-    : (db().prepare("SELECT * FROM products ORDER BY id DESC").all() as Row[]);
-  return rows.map(toProduct);
+export async function adminListProducts(q?: string): Promise<Product[]> {
+  return q
+    ? products("SELECT * FROM products WHERE name ILIKE $1 OR brand ILIKE $1 OR category ILIKE $1 ORDER BY id DESC", [`%${q}%`])
+    : products("SELECT * FROM products ORDER BY id DESC");
 }
 
-export function adminGetProduct(id: number): Product | null {
-  const row = db().prepare("SELECT * FROM products WHERE id = ?").get(id) as Row | undefined;
-  return row ? toProduct(row) : null;
+export async function adminGetProduct(id: number): Promise<Product | null> {
+  if (!Number.isSafeInteger(id)) return null;
+  const [p] = await products("SELECT * FROM products WHERE id = $1", [id]);
+  return p ?? null;
 }
 
 export type ProductInput = Omit<Product, "id" | "createdAt" | "slug"> & { slug?: string };
 
-function uniqueSlug(base: string, excludeId?: number) {
+async function uniqueSlug(db: Db, base: string, excludeId?: number) {
   let slug = base || "product";
   let i = 2;
-  const exists = db().prepare("SELECT id FROM products WHERE slug = ? AND id != ?");
-  while (exists.get(slug, excludeId ?? -1)) slug = `${base}-${i++}`;
+  while ((await db.query("SELECT id FROM products WHERE slug = $1 AND id != $2", [slug, excludeId ?? -1])).length > 0) {
+    slug = `${base}-${i++}`;
+  }
   return slug;
 }
 
-function toParams(input: ProductInput) {
-  return {
-    name: input.name,
-    brand: input.brand,
-    category: input.category,
-    price: input.price,
-    compareAt: input.compareAtPrice,
-    stock: input.stock,
-    description: input.description,
-    translations: JSON.stringify(input.translations ?? {}),
-    specs: JSON.stringify(input.specs),
-    images: JSON.stringify(input.images),
-    videoUrl: input.videoUrl,
-    condition: input.condition,
-    warranty: input.warranty,
-    featured: input.featured ? 1 : 0,
-    dealEndsAt: input.dealEndsAt,
-    active: input.active ? 1 : 0,
-  };
+/** The columns written by create and update, in the order of the $ placeholders. */
+function toParams(input: ProductInput): Params {
+  return [
+    input.name,
+    input.brand,
+    input.category,
+    input.price,
+    input.compareAtPrice,
+    input.stock,
+    input.description,
+    JSON.stringify(input.translations ?? {}),
+    JSON.stringify(input.specs),
+    JSON.stringify(input.images),
+    input.videoUrl,
+    input.condition,
+    input.warranty,
+    input.featured ? 1 : 0,
+    input.dealEndsAt,
+    input.active ? 1 : 0,
+  ];
 }
 
-export function adminCreateProduct(input: ProductInput, baseSlug: string): number {
-  const result = db()
-    .prepare(
-      `INSERT INTO products (slug, name, brand, category, price, compare_at_price, stock, description, translations, specs, images,
-        video_url, condition, warranty, featured, deal_ends_at, active)
-       VALUES (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @translations, @specs, @images,
-        @videoUrl, @condition, @warranty, @featured, @dealEndsAt, @active)`,
-    )
-    .run({ ...toParams(input), slug: uniqueSlug(baseSlug) });
-  return Number(result.lastInsertRowid);
+export async function adminCreateProduct(input: ProductInput, baseSlug: string): Promise<number> {
+  return transaction(async (tx) => {
+    const slug = await uniqueSlug(tx, baseSlug);
+    const [row] = await tx.query<{ id: number }>(
+      `INSERT INTO products (name, brand, category, price, compare_at_price, stock, description, translations, specs, images,
+        video_url, condition, warranty, featured, deal_ends_at, active, slug)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+       RETURNING id`,
+      [...toParams(input), slug],
+    );
+    return row.id;
+  });
 }
 
-export function adminUpdateProduct(id: number, input: ProductInput, baseSlug: string) {
-  db()
-    .prepare(
-      `UPDATE products SET slug=@slug, name=@name, brand=@brand, category=@category, price=@price,
-        compare_at_price=@compareAt, stock=@stock, description=@description, translations=@translations, specs=@specs, images=@images,
-        video_url=@videoUrl, condition=@condition, warranty=@warranty, featured=@featured,
-        deal_ends_at=@dealEndsAt, active=@active, updated_at=datetime('now')
-       WHERE id=@id`,
-    )
-    .run({ ...toParams(input), slug: uniqueSlug(baseSlug, id), id });
+export async function adminUpdateProduct(id: number, input: ProductInput, baseSlug: string) {
+  await transaction(async (tx) => {
+    const slug = await uniqueSlug(tx, baseSlug, id);
+    await tx.run(
+      `UPDATE products SET name=$1, brand=$2, category=$3, price=$4, compare_at_price=$5, stock=$6, description=$7,
+        translations=$8, specs=$9, images=$10, video_url=$11, condition=$12, warranty=$13, featured=$14,
+        deal_ends_at=$15, active=$16, slug=$17, updated_at=now()
+       WHERE id=$18`,
+      [...toParams(input), slug, id],
+    );
+  });
 }
 
-export function adminDeleteProduct(id: number) {
-  db().prepare("DELETE FROM products WHERE id = ?").run(id);
+export async function adminDeleteProduct(id: number) {
+  await run("DELETE FROM products WHERE id = $1", [id]);
 }
 
-export function adminSetStock(id: number, stock: number) {
-  db().prepare("UPDATE products SET stock = ?, updated_at = datetime('now') WHERE id = ?").run(stock, id);
+export async function adminSetStock(id: number, stock: number) {
+  await run("UPDATE products SET stock = $1, updated_at = now() WHERE id = $2", [stock, id]);
 }

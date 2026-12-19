@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const txRef = sp.get("tx_ref") ?? "";
   const transactionId = sp.get("transaction_id");
   const status = sp.get("status");
-  const order = getOrder(txRef);
+  const order = await getOrder(txRef);
   if (!order) return NextResponse.redirect(new URL("/", request.url));
 
   const back = new URL(localePath(order.locale, `/order/${order.id}`), request.url);
@@ -22,14 +22,14 @@ export async function GET(request: NextRequest) {
   // Always verify with Flutterwave; the query string alone can be faked.
   if (await verifyPayment(transactionId, order)) {
     const wasPaid = order.paymentStatus === "paid";
-    markOrderPaid(order.id, transactionId);
+    await markOrderPaid(order.id, transactionId);
     // Alert once, even if the customer reloads this page.
     if (!wasPaid) {
-      const paid = getOrder(order.id);
+      const paid = await getOrder(order.id);
       if (paid) after(() => notifyPaymentReceived(paid));
     }
   } else {
-    markOrderPaymentFailed(order.id);
+    await markOrderPaymentFailed(order.id);
     back.searchParams.set("payment", "failed");
   }
   return NextResponse.redirect(back);

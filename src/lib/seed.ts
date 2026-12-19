@@ -1,4 +1,4 @@
-import type Database from "better-sqlite3";
+import type { Db } from "./db";
 import { slugify } from "./format";
 
 type SeedProduct = {
@@ -271,47 +271,43 @@ const SAMPLE_TRANSLATIONS: Record<string, { rw: string; fr: string }> = {
   },
 };
 
-export function seedProducts(db: Database.Database) {
-  const insert = db.prepare(`
-    INSERT INTO products
-      (slug, name, brand, category, price, compare_at_price, stock, description, translations, specs, images, warranty, featured, deal_ends_at)
-    VALUES
-      (@slug, @name, @brand, @category, @price, @compareAt, @stock, @description, @translations, @specs, @images, @warranty, @featured, @dealEndsAt)
-  `);
+export async function seedProducts(db: Db) {
   const now = Date.now();
-  const run = db.transaction(() => {
-    for (const p of SAMPLE) {
-      insert.run({
-        slug: slugify(p.name),
-        name: p.name,
-        brand: p.brand,
-        category: p.category,
-        price: p.price,
-        compareAt: p.compareAt ?? null,
-        stock: p.stock,
-        description: p.description,
-        translations: JSON.stringify(
+  for (const p of SAMPLE) {
+    await db.run(
+      `INSERT INTO products
+        (slug, name, brand, category, price, compare_at_price, stock, description, translations, specs, images, warranty, featured, deal_ends_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+      [
+        slugify(p.name),
+        p.name,
+        p.brand,
+        p.category,
+        p.price,
+        p.compareAt ?? null,
+        p.stock,
+        p.description,
+        JSON.stringify(
           SAMPLE_TRANSLATIONS[p.name]
             ? { rw: { description: SAMPLE_TRANSLATIONS[p.name].rw }, fr: { description: SAMPLE_TRANSLATIONS[p.name].fr } }
             : {},
         ),
-        specs: JSON.stringify(p.specs.map(([label, value]) => ({ label, value }))),
-        images: JSON.stringify([`/seed/${p.category}-a.webp`, `/seed/${p.category}-b.webp`]),
-        warranty: p.warranty ?? "",
-        featured: p.featured ? 1 : 0,
-        dealEndsAt: p.dealHours ? new Date(now + p.dealHours * 3600_000).toISOString() : null,
-      });
-    }
-  });
-  run();
+        JSON.stringify(p.specs.map(([label, value]) => ({ label, value }))),
+        JSON.stringify([`/seed/${p.category}-a.webp`, `/seed/${p.category}-b.webp`]),
+        p.warranty ?? "",
+        p.featured ? 1 : 0,
+        p.dealHours ? new Date(now + p.dealHours * 3600_000).toISOString() : null,
+      ],
+    );
+  }
 }
 
-/** Adds the sample translations to sample products created before translations existed. */
-export function backfillSampleTranslations(db: Database.Database) {
-  const update = db.prepare("UPDATE products SET translations = ? WHERE name = ? AND translations = '{}'");
-  db.transaction(() => {
-    for (const [name, tr] of Object.entries(SAMPLE_TRANSLATIONS)) {
-      update.run(JSON.stringify({ rw: { description: tr.rw }, fr: { description: tr.fr } }), name);
-    }
-  })();
+/** Adds the sample translations to sample products that don't have any yet. */
+export async function backfillSampleTranslations(db: Db) {
+  for (const [name, tr] of Object.entries(SAMPLE_TRANSLATIONS)) {
+    await db.run("UPDATE products SET translations = $1 WHERE name = $2 AND translations = '{}'", [
+      JSON.stringify({ rw: { description: tr.rw }, fr: { description: tr.fr } }),
+      name,
+    ]);
+  }
 }

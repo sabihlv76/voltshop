@@ -20,7 +20,7 @@ async function ProductsTable({ searchParams }: Pick<PageProps<"/admin/products">
   await requireAdmin();
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q : "";
-  const products = adminListProducts(q || undefined);
+  const products = await adminListProducts(q || undefined);
 
   return (
     <div className="space-y-5">

@@ -19,7 +19,7 @@ export default function EditProductPage(props: PageProps<"/admin/products/[id]">
 async function Editor({ params }: Pick<PageProps<"/admin/products/[id]">, "params">) {
   await requireAdmin();
   const { id } = await params;
-  const product = adminGetProduct(Number(id));
+  const product = await adminGetProduct(Number(id));
   if (!product) notFound();
 
   return (

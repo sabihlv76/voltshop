@@ -15,7 +15,7 @@ export async function trackOrder(_prev: TrackState, formData: FormData): Promise
   const rawPhone = String(formData.get("phone") ?? "").slice(0, 20);
   const number = Number(rawNumber.replace(/\D/g, ""));
   const phone = normalizeRwandaPhone(rawPhone);
-  const found = Number.isSafeInteger(number) && number > 0 && phone ? findOrderForTracking(number, phone) : null;
+  const found = Number.isSafeInteger(number) && number > 0 && phone ? await findOrderForTracking(number, phone) : null;
   if (!found) return { error: getDictionary(locale).track.notFound, number: rawNumber, phone: rawPhone };
   redirect(localePath(locale, `/order/${found.id}`));
 }

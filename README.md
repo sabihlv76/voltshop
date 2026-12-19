@@ -14,10 +14,10 @@ A mobile-first, installable (PWA) electronics store with an admin portal for upl
 | Part | Choice |
 |---|---|
 | Framework | Next.js 16 (App Router, Cache Components) + React 19 + TypeScript |
-| Styling | Tailwind CSS 4, dark theme by default with a light-mode toggle |
+| Styling | Tailwind CSS 4, light theme by default with a dark-mode toggle |
 | Fonts | Space Grotesk (headings), Inter (body and prices), JetBrains Mono (specs) |
-| Database | SQLite (`better-sqlite3`), a single file in `data/store.db` |
-| Images | Uploaded to `data/uploads`, converted to WebP with `sharp` |
+| Database | PostgreSQL: Neon (or any Postgres) in production via `DATABASE_URL`; PGlite, a built-in Postgres in `data/pglite`, on your computer |
+| Images | Converted to WebP with `sharp`, stored in Vercel Blob in production, or in `data/uploads` on your computer |
 | Payments | Flutterwave (MTN MoMo and Airtel Money Rwanda), optional |
 
 ## Run it locally
@@ -32,6 +32,8 @@ npm run dev
 
 - Store: http://localhost:3000 (redirects to `/en`; Kinyarwanda is at `/rw`, French at `/fr`)
 - Admin: http://localhost:3000/admin (in development the password is `admin123` until you set `ADMIN_PASSWORD`)
+
+Without `DATABASE_URL`, the store keeps its data in a built-in database in `data/pglite`, so there's nothing else to install.
 
 On first start the store fills itself with 16 **sample products** that use placeholder images. Delete them in the admin portal once you've added your own, or set `SEED_SAMPLE_PRODUCTS=false` before the first start.
 
@@ -118,14 +120,24 @@ The variables must stay in this order, because the store fills them in this orde
 
 ## Deploying
 
-The app keeps its database and photos on disk, so host it somewhere with a **persistent disk**:
+### Vercel (recommended)
 
-- **A VPS** (e.g. a small Ubuntu server): `npm ci && npm run build && npm start` behind Nginx, with PM2 or systemd keeping it running. Back up the `data/` folder.
-- **Railway / Render / Fly.io:** attach a volume and point `DATABASE_PATH` and `UPLOAD_DIR` at it.
+Vercel doesn't keep files between requests, so the store needs a database and a place for photos:
+
+1. **Database.** In your Vercel project, open **Storage → Create Database → Neon (Postgres)**, then connect it to the project (all environments). This sets `DATABASE_URL`.
+2. **Photos.** In **Storage → Create → Blob**, create a store and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN`.
+3. **Settings.** In **Settings → Environment Variables**, add `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL` (e.g. `https://voltshop-silk.vercel.app`), plus any payment and alert keys you use.
+4. **Redeploy** (Deployments → ⋯ → Redeploy). The first build creates the tables and adds the sample products.
+
+Without a database the store shows an error after a few seconds on pages that read products, and the server logs say "No database configured".
+
+### A server with a disk (VPS, Railway, Render, Fly.io)
+
+Set `DATABASE_URL` to a PostgreSQL database (Neon, Supabase, Railway Postgres, or your own), then `npm ci && npm run build && npm start`. Without `BLOB_READ_WRITE_TOKEN`, photos are saved in `data/uploads` (or `UPLOAD_DIR`): put that on a persistent volume and back it up.
+
+The built-in PGlite database (used when `DATABASE_URL` is empty) is meant for your computer: one process at a time, no backups. Don't use it for a live shop.
 
 In production you **must** set `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL`.
-
-Serverless hosts like Vercel have no persistent disk. To use one, replace `src/lib/db.ts` with PostgreSQL (e.g. Neon or Supabase) and `src/lib/storage.ts` with Cloudinary or S3/R2 storage. Every database query lives in `src/lib/products.ts` and `src/lib/orders.ts`, so those are the only other files that change.
 
 ## Project map
 

@@ -19,9 +19,9 @@ export default function AdminHome() {
 
 async function Dashboard() {
   await requireAdmin();
-  const stats = getStats();
-  const recent = listOrders().slice(0, 6);
-  const low = adminListProducts().filter((p) => p.active && p.stock <= 3).slice(0, 6);
+  const stats = await getStats();
+  const recent = (await listOrders()).slice(0, 6);
+  const low = (await adminListProducts()).filter((p) => p.active && p.stock <= 3).slice(0, 6);
 
   return (
     <div className="space-y-6">

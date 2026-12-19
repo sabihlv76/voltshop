@@ -16,7 +16,7 @@ import {
   type ProductInput,
 } from "@/lib/products";
 import { markOrderPaid, setOrderStatus } from "@/lib/orders";
-import { deleteProductImage, saveProductImage } from "@/lib/storage";
+import { deleteProductImage, isBlobUrl, saveProductImage } from "@/lib/storage";
 import { sendTestAlert, type ChannelResult } from "@/lib/notify";
 
 // ---------- Login ----------
@@ -95,13 +95,13 @@ export async function saveProduct(_prev: ProductFormState, formData: FormData): 
       .filter((s) => s.label && s.value)
       .slice(0, 40);
     keep = (JSON.parse(String(formData.get("keepImages") || "[]")) as string[]).filter(
-      (u) => typeof u === "string" && (u.startsWith("/api/uploads/") || u.startsWith("/seed/")),
+      (u) => typeof u === "string" && (u.startsWith("/api/uploads/") || u.startsWith("/seed/") || isBlobUrl(u)),
     );
   } catch {
     return { error: "Something went wrong reading the form. Please try again." };
   }
 
-  const existing = id ? adminGetProduct(id) : null;
+  const existing = id ? await adminGetProduct(id) : null;
   if (id && !existing) return { error: "This product no longer exists." };
 
   // Upload new photos.
@@ -135,11 +135,11 @@ export async function saveProduct(_prev: ProductFormState, formData: FormData): 
   };
 
   if (existing) {
-    adminUpdateProduct(existing.id, input, slugify(`${d.name}`));
+    await adminUpdateProduct(existing.id, input, slugify(`${d.name}`));
     // Remove photos that were taken off the product.
     await Promise.all(existing.images.filter((u) => !images.includes(u)).map(deleteProductImage));
   } else {
-    adminCreateProduct(input, slugify(d.name));
+    await adminCreateProduct(input, slugify(d.name));
   }
   updateTag(PRODUCTS_TAG);
   redirect("/admin/products?saved=1");
@@ -148,9 +148,9 @@ export async function saveProduct(_prev: ProductFormState, formData: FormData): 
 export async function deleteProduct(formData: FormData) {
   await requireAdmin();
   const id = Number(formData.get("id"));
-  const p = adminGetProduct(id);
+  const p = await adminGetProduct(id);
   if (!p) return;
-  adminDeleteProduct(id);
+  await adminDeleteProduct(id);
   await Promise.all(p.images.map(deleteProductImage));
   updateTag(PRODUCTS_TAG);
   redirect("/admin/products");
@@ -161,7 +161,7 @@ export async function updateStock(formData: FormData) {
   const id = Number(formData.get("id"));
   const stock = Math.max(0, Math.floor(Number(formData.get("stock"))));
   if (!Number.isFinite(stock)) return;
-  adminSetStock(id, stock);
+  await adminSetStock(id, stock);
   updateTag(PRODUCTS_TAG);
 }
 
@@ -172,14 +172,14 @@ export async function updateOrderStatus(formData: FormData) {
   const id = String(formData.get("id"));
   const status = z.enum(orderStatuses).safeParse(formData.get("status"));
   if (!status.success) return;
-  setOrderStatus(id, status.data);
+  await setOrderStatus(id, status.data);
   updateTag(PRODUCTS_TAG); // cancelling puts stock back
 }
 
 export async function confirmPayment(formData: FormData) {
   await requireAdmin();
   const ref = String(formData.get("ref") ?? "").trim().slice(0, 80) || "manual";
-  markOrderPaid(String(formData.get("id")), ref);
+  await markOrderPaid(String(formData.get("id")), ref);
   updateTag(PRODUCTS_TAG);
 }
 

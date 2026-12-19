@@ -29,7 +29,7 @@ async function OrderDetails({ params, searchParams }: Pick<PageProps<"/[lang]/or
   await connection(); // always read the latest order status
   const { id } = await params;
   const sp = await searchParams;
-  const order = getOrder(id);
+  const order = await getOrder(id);
   if (!order) notFound();
   const paid = order.paymentStatus === "paid";
   const { t, locale } = await getT();

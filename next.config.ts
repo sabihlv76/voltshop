@@ -3,14 +3,18 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
-  // better-sqlite3 and sharp are native modules: keep them out of the bundle.
-  serverExternalPackages: ["better-sqlite3", "sharp"],
+  // Native and WebAssembly modules: load them from node_modules instead of bundling them.
+  serverExternalPackages: ["sharp", "@electric-sql/pglite"],
   images: {
-    // Product images are served from our own /api/uploads route and /seed.
+    // Product images: uploaded to Vercel Blob, or served from our own /api/uploads route; samples in /seed.
     localPatterns: [{ pathname: "/api/uploads/**" }, { pathname: "/seed/**" }],
+    remotePatterns: [{ protocol: "https", hostname: "*.public.blob.vercel-storage.com", pathname: "/products/**" }],
     formats: ["image/avif", "image/webp"],
   },
   experimental: {
+    // Without DATABASE_URL the store uses PGlite, a database only one process may open:
+    // build pages in a single worker then. With a real Postgres server, build in parallel.
+    ...(process.env.DATABASE_URL || process.env.POSTGRES_URL ? {} : { cpus: 1 }),
     // Admins upload several product photos at once.
     serverActions: { bodySizeLimit: "25mb" },
     proxyClientMaxBodySize: "25mb",

@@ -21,7 +21,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/admin/orders">, "search
   await requireAdmin();
   const sp = await searchParams;
   const status = typeof sp.status === "string" && (orderStatuses as readonly string[]).includes(sp.status) ? sp.status : undefined;
-  const orders = listOrders(status);
+  const orders = await listOrders(status);
 
   return (
     <div className="space-y-5">
@@ -47,7 +47,7 @@ async function Orders({ searchParams }: Pick<PageProps<"/admin/orders">, "search
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-2 p-4">
                     <span className="price font-mono font-semibold">#{o.number}</span>
                     <span className="min-w-0 flex-1 truncate">{o.customerName}</span>
-                    <span className="text-xs text-muted">{new Date(o.createdAt + "Z").toLocaleString("en-RW", { timeZone: "Africa/Kigali", dateStyle: "medium", timeStyle: "short" })}</span>
+                    <span className="text-xs text-muted">{new Date(o.createdAt).toLocaleString("en-RW", { timeZone: "Africa/Kigali", dateStyle: "medium", timeStyle: "short" })}</span>
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${o.paymentStatus === "paid" ? "bg-success/15 text-success" : "bg-surface-2 text-muted"}`}>
                       {o.paymentStatus === "paid" ? "Paid" : "Unpaid"}
                     </span>

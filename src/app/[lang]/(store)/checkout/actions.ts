@@ -76,7 +76,7 @@ async function place(formData: FormData): Promise<CheckoutState> {
   // Never trust prices from the browser: load them fresh from the database.
   const qtyById = new Map<number, number>();
   for (const i of data.items) qtyById.set(i.id, (qtyById.get(i.id) ?? 0) + i.qty);
-  const products = getProductsByIdsFresh([...qtyById.keys()]);
+  const products = await getProductsByIdsFresh([...qtyById.keys()]);
   if (products.length !== qtyById.size) return { error: e.unavailable };
   for (const p of products) {
     if (p.stock < qtyById.get(p.id)!) return { error: fmt(e.lowStock, { n: p.stock, name: p.name }) };
@@ -88,7 +88,7 @@ async function place(formData: FormData): Promise<CheckoutState> {
 
   let order;
   try {
-    order = createOrder({
+    order = await createOrder({
       customerName: data.name,
       phone,
       email: data.email || null,
@@ -110,7 +110,7 @@ async function place(formData: FormData): Promise<CheckoutState> {
 
   // Alert the shop owner once the customer's response has been sent.
   const placed = order;
-  const lowStock = getProductsByIdsFresh(products.map((p) => p.id))
+  const lowStock = (await getProductsByIdsFresh(products.map((p) => p.id)))
     .filter((p) => p.stock <= 3)
     .map((p) => ({ name: p.name, stock: p.stock }));
   const goesOnline = order.paymentMethod !== "cod" && onlinePaymentsEnabled();
