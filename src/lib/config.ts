@@ -6,9 +6,9 @@ export const store = {
     "Shop original phones, laptops, audio and accessories in Rwanda. Pay with MTN MoMo, Airtel Money or cash on delivery.",
   currency: "RWF",
   locale: "en-RW",
-  phone: "+250 788 000 000",
-  whatsapp: "250788000000", // international format, digits only
-  email: "hello@example.com",
+  phone: "+250 792 459 837",
+  whatsapp: "250792459837", // international format, digits only
+  email: "voltshop76@gmail.com",
   address: "Kigali, Rwanda",
   // Delivery
   deliveryFeeKigali: 2000,
