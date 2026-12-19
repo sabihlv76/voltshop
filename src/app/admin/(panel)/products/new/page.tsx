@@ -1,6 +1,10 @@
 import { Suspense } from "react";
 import { requireAdmin } from "@/lib/auth";
+import { aiEnabled } from "@/lib/product-ai";
 import { ProductForm } from "../product-form";
+
+// "Fill in with AI" can take up to a minute.
+export const maxDuration = 120;
 
 export default function NewProductPage() {
   return (
@@ -15,5 +19,5 @@ export default function NewProductPage() {
 
 async function Guarded() {
   await requireAdmin();
-  return <ProductForm />;
+  return <ProductForm aiEnabled={aiEnabled()} />;
 }

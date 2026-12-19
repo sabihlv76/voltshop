@@ -18,6 +18,7 @@ import {
 import { markOrderPaid, setOrderStatus } from "@/lib/orders";
 import { deleteProductImage, isBlobUrl, saveProductImage } from "@/lib/storage";
 import { sendTestAlert, type ChannelResult } from "@/lib/notify";
+import { ProductAiError, draftProductFromPhotos, loadSavedPhoto, type ProductDraft } from "@/lib/product-ai";
 
 // ---------- Login ----------
 
@@ -192,4 +193,38 @@ export async function testAlerts(): Promise<TestAlertState> {
   const results = await sendTestAlert();
   if (results.length === 0) return { message: "No alert channel is set up yet. Add the settings to .env.local and restart." };
   return { results };
+}
+
+// ---------- AI listing draft ----------
+
+export type DraftResult = { draft?: ProductDraft; error?: string };
+
+/** Looks at the product photos and drafts name, brand, category, specs and descriptions. */
+export async function draftProductWithAi(formData: FormData): Promise<DraftResult> {
+  await requireAdmin();
+  const photos: { data: Buffer }[] = [];
+  for (const f of formData.getAll("photos")) {
+    if (!(f instanceof File) || f.size === 0 || f.size > 10 * 1024 * 1024 || !f.type.startsWith("image/")) continue;
+    photos.push({ data: Buffer.from(await f.arrayBuffer()) });
+    if (photos.length >= 4) break;
+  }
+  if (photos.length < 4) {
+    let saved: unknown = [];
+    try {
+      saved = JSON.parse(String(formData.get("savedPhotos") || "[]"));
+    } catch {}
+    for (const url of Array.isArray(saved) ? saved.slice(0, 4) : []) {
+      if (typeof url !== "string") continue;
+      const photo = await loadSavedPhoto(url);
+      if (photo) photos.push(photo);
+      if (photos.length >= 4) break;
+    }
+  }
+  try {
+    return { draft: await draftProductFromPhotos(photos) };
+  } catch (error) {
+    if (error instanceof ProductAiError) return { error: error.message };
+    console.error("[product ai]", error);
+    return { error: "Something went wrong while reading the photos. Try again." };
+  }
 }

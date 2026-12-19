@@ -118,6 +118,16 @@ WhatsApp only lets a business start a chat with a **message template** that Meta
 
 The variables must stay in this order, because the store fills them in this order. You can change the fixed words around them, as long as Meta approves the result. If you approved the template in another language, set `WHATSAPP_TEMPLATE_LANG` (e.g. `fr`). Meta charges per template message; see its WhatsApp pricing page for Rwanda.
 
+## AI product drafts
+
+When you add photos to a new product in the admin, Claude (model `claude-opus-5-5`) looks at them and fills in the name, brand, category, condition, specs and the English, Kinyarwanda and French descriptions. You can also click **Fill in with AI** at any time, for example when editing a product. Price, old price, stock, warranty and video stay yours to enter.
+
+- **Set up:** create a key at [console.anthropic.com](https://console.anthropic.com) → API Keys, add it as `ANTHROPIC_API_KEY` (in Vercel: Settings → Environment Variables), then redeploy. Without it the button is hidden and a hint explains what to set.
+- **Check the draft.** The AI never guesses details it can't see (storage size, RAM, exact model year); it lists them under **Please check** instead. Read that note, fix anything wrong, then save.
+- **Photos:** up to 4 are sent, shrunk to 1280 px. A clear shot of the box or the label with the model number gives the most precise specs.
+- **Cost:** roughly US$0.03–0.10 per draft (4 photos at medium effort), billed to your Anthropic account.
+- If Claude declines a request for safety reasons, it is retried automatically on another model (server-side fallback).
+
 ## Deploying
 
 ### Vercel (recommended)
@@ -126,7 +136,7 @@ Vercel doesn't keep files between requests, so the store needs a database and a 
 
 1. **Database.** In your Vercel project, open **Storage → Create Database → Neon (Postgres)**, then connect it to the project (all environments). This sets `DATABASE_URL`.
 2. **Photos.** In **Storage → Create → Blob**, create a store and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN`.
-3. **Settings.** In **Settings → Environment Variables**, add `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL` (e.g. `https://voltshop-silk.vercel.app`), plus any payment and alert keys you use.
+3. **Settings.** In **Settings → Environment Variables**, add `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL` (e.g. `https://voltshop-silk.vercel.app`), plus any payment and alert keys you use, and `ANTHROPIC_API_KEY` for AI product drafts.
 4. **Redeploy** (Deployments → ⋯ → Redeploy). The first build creates the tables and adds the sample products.
 
 Without a database the store shows an error after a few seconds on pages that read products, and the server logs say "No database configured".

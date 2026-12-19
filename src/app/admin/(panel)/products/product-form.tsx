@@ -4,10 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useActionState, useRef, useState, startTransition } from "react";
 import { useIsClient } from "@/lib/use-client";
-import { ArrowLeft, ArrowRight, GripVertical, ImagePlus, Loader2, Plus, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, GripVertical, ImagePlus, Loader2, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { categories } from "@/lib/config";
 import type { Product, Spec } from "@/lib/products";
-import { saveProduct, type ProductFormState } from "../../actions";
+import { draftProductWithAi, saveProduct, type ProductFormState } from "../../actions";
+import type { ProductDraft } from "@/lib/product-ai";
 
 const input =
   "w-full rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm outline-none transition placeholder:text-muted focus:border-accent";
@@ -51,7 +52,7 @@ function toLocalInput(iso: string | null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function ProductForm({ product }: { product?: Product }) {
+export function ProductForm({ product, aiEnabled = false }: { product?: Product; aiEnabled?: boolean }) {
   const [state, action, pending] = useActionState<ProductFormState, FormData>(saveProduct, {});
   const fe = state.fieldErrors ?? {};
   const [category, setCategory] = useState(product?.category ?? "phones");
@@ -64,6 +65,9 @@ export function ProductForm({ product }: { product?: Product }) {
   const [dealEdited, setDealEdited] = useState<string | null>(null);
   const [dealIso, setDealIso] = useState(product?.dealEndsAt ?? "");
   const fileInput = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const translationsRef = useRef<HTMLDetailsElement>(null);
+  const [ai, setAi] = useState<{ busy: boolean; error?: string; done?: ProductDraft }>({ busy: false });
 
   const isClient = useIsClient();
   const dealLocal = dealEdited ?? (isClient ? toLocalInput(product?.dealEndsAt ?? null) : "");
@@ -72,8 +76,42 @@ export function ProductForm({ product }: { product?: Product }) {
   async function addFiles(list: FileList | null) {
     if (!list) return;
     const files = await Promise.all(Array.from(list).slice(0, 12).map(shrink));
-    setAdded((prev) => [...prev, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 12));
+    const next = [...added, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, 12);
+    setAdded(next);
     if (fileInput.current) fileInput.current.value = "";
+    // First photos of a new product: let the AI fill in the details straight away.
+    const name = formRef.current?.elements.namedItem("name") as HTMLInputElement | null;
+    if (aiEnabled && !product && !ai.done && !ai.busy && !name?.value.trim()) void fillWithAi(next);
+  }
+
+  /** Sends the photos to the AI and writes its draft into the form. */
+  async function fillWithAi(newImages = added) {
+    const fd = new FormData();
+    newImages.slice(0, 4).forEach((a) => fd.append("photos", a.file));
+    fd.append("savedPhotos", JSON.stringify(kept.slice(0, 4)));
+    setAi({ busy: true });
+    try {
+      const res = await draftProductWithAi(fd);
+      if (!res.draft) return setAi({ busy: false, error: res.error ?? "Try again." });
+      const d = res.draft;
+      const form = formRef.current;
+      const set = (name: string, value: string) => {
+        const el = form?.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null;
+        if (el) el.value = value;
+      };
+      set("name", d.name);
+      set("brand", d.brand);
+      set("description", d.description);
+      set("description_rw", d.description_rw);
+      set("description_fr", d.description_fr);
+      set("condition", d.condition);
+      setCategory(d.category);
+      if (d.specs.length) setSpecs(d.specs);
+      if (translationsRef.current) translationsRef.current.open = true;
+      setAi({ busy: false, done: d });
+    } catch {
+      setAi({ busy: false, error: "Couldn't reach the server. Check your connection and try again." });
+    }
   }
 
   function move<T>(arr: T[], i: number, dir: -1 | 1) {
@@ -95,6 +133,7 @@ export function ProductForm({ product }: { product?: Product }) {
         added.forEach((a) => fd.append("newImages", a.file));
         startTransition(() => action(fd));
       }}
+      ref={formRef}
       className="grid gap-6 xl:grid-cols-[1fr_360px]"
     >
       {product && <input type="hidden" name="id" value={product.id} />}
@@ -147,6 +186,12 @@ export function ProductForm({ product }: { product?: Product }) {
             onChange={(e) => addFiles(e.target.files)}
           />
           {fe.images && <p className="mt-2 text-xs text-deal">{fe.images}</p>}
+          <AiPanel
+            enabled={aiEnabled}
+            hasPhotos={photoCount > 0}
+            state={ai}
+            onRun={() => fillWithAi()}
+          />
         </Card>
 
         <Card title="Details">
@@ -186,7 +231,7 @@ export function ProductForm({ product }: { product?: Product }) {
                 placeholder="What makes it great? Who is it for? What's in the box?"
               />
             </Field>
-            <details className="group rounded-xl border border-border bg-bg/40 sm:col-span-2" open={!!(product?.translations?.rw || product?.translations?.fr)}>
+            <details ref={translationsRef} className="group rounded-xl border border-border bg-bg/40 sm:col-span-2" open={!!(product?.translations?.rw || product?.translations?.fr)}>
               <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium">
                 Kinyarwanda &amp; French (optional)
                 <span className="ml-2 text-xs font-normal text-muted">Leave empty to show the English text in that language.</span>
@@ -395,6 +440,66 @@ function Thumb({
           <ArrowRight className="size-3.5" />
         </button>
       </div>
+    </div>
+  );
+}
+
+function AiPanel({
+  enabled,
+  hasPhotos,
+  state,
+  onRun,
+}: {
+  enabled: boolean;
+  hasPhotos: boolean;
+  state: { busy: boolean; error?: string; done?: ProductDraft };
+  onRun: () => void;
+}) {
+  if (!enabled) {
+    return (
+      <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-xs text-muted">
+        <Sparkles className="mt-0.5 size-4 shrink-0" />
+        <span>
+          Add <code className="font-mono">ANTHROPIC_API_KEY</code> to your environment variables to fill in the name, specs and
+          descriptions automatically from the photos.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <div className="mt-4 space-y-2 rounded-xl border border-accent/25 bg-accent/5 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          <Sparkles className="size-4 text-accent" />
+          {state.busy
+            ? "Reading the photos…"
+            : state.done
+              ? state.done.identified
+                ? "Details filled in from the photos. Check them, then add the price and stock."
+                : "Couldn't recognise the product for sure. Check every field."
+              : "AI can fill in the name, specs and descriptions from the photos."}
+        </p>
+        <button
+          type="button"
+          onClick={onRun}
+          disabled={state.busy || !hasPhotos}
+          title={hasPhotos ? undefined : "Add a photo first"}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+        >
+          {state.busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+          {state.done ? "Fill in again" : "Fill in with AI"}
+        </button>
+      </div>
+      {state.busy && <p className="text-xs text-muted">This takes about 10–30 seconds. You can keep editing other fields.</p>}
+      {state.done?.check && (
+        <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-2.5 text-xs text-amber-700 dark:text-amber-300">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <strong>Please check:</strong> {state.done.check}
+          </span>
+        </p>
+      )}
+      {state.error && <p className="text-xs text-deal">{state.error}</p>}
     </div>
   );
 }

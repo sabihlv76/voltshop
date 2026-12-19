@@ -3,10 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, Trash2 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth";
+import { aiEnabled } from "@/lib/product-ai";
 import { adminGetProduct } from "@/lib/products";
 import { deleteProduct } from "../../../actions";
 import { ProductForm } from "../product-form";
 import { ConfirmButton } from "../../confirm-button";
+
+// "Fill in with AI" can take up to a minute.
+export const maxDuration = 120;
 
 export default function EditProductPage(props: PageProps<"/admin/products/[id]">) {
   return (
@@ -40,7 +44,7 @@ async function Editor({ params }: Pick<PageProps<"/admin/products/[id]">, "param
           </form>
         </div>
       </div>
-      <ProductForm key={product.id} product={product} />
+      <ProductForm key={product.id} product={product} aiEnabled={aiEnabled()} />
     </div>
   );
 }
