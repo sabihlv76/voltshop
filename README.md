@@ -118,6 +118,10 @@ WhatsApp only lets a business start a chat with a **message template** that Meta
 
 The variables must stay in this order, because the store fills them in this order. You can change the fixed words around them, as long as Meta approves the result. If you approved the template in another language, set `WHATSAPP_TEMPLATE_LANG` (e.g. `fr`). Meta charges per template message; see its WhatsApp pricing page for Rwanda.
 
+## Admin app
+
+The admin installs as its own app ("VoltShop Admin", dark icon with a gear), separate from the store app. Open `/admin` on your phone or computer, sign in, and tap **Install app** in the menu (Chrome, Edge, Android). On iPhone, open `/admin` in Safari and use **Share → Add to Home Screen**. It opens straight to the dashboard, has shortcuts to **Add product** and **Orders** (long-press the icon), and still asks for the admin password, so it's useless to anyone without it. Admin pages are never cached on the device; offline it shows a short notice.
+
 ## AI product drafts
 
 When you add photos to a new product in the admin, an AI looks at them and fills in the name, brand, category, condition, specs and the English, Kinyarwanda and French descriptions. You can also click **Fill in with AI** at any time, for example when editing a product. Price, old price, stock, warranty and video stay yours to enter.

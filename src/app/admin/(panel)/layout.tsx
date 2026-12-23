@@ -3,6 +3,7 @@ import { LayoutDashboard, LogOut, Package, ShoppingBag, Store } from "lucide-rea
 import { store } from "@/lib/config";
 import { logout } from "../actions";
 import { AdminNavLink } from "./nav-link";
+import { AdminInstallButton } from "./install-button";
 
 // Admin pages are always rendered per request for the signed-in admin.
 export const instant = false;
@@ -16,6 +17,7 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
         <AdminNavLink href="/admin/products" icon={<Package className="size-4" />}>Products</AdminNavLink>
         <AdminNavLink href="/admin/orders" icon={<ShoppingBag className="size-4" />}>Orders</AdminNavLink>
         <div className="md:mt-auto" />
+        <AdminInstallButton />
         <Link href="/" target="_blank" className="flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-surface-2 hover:text-text">
           <Store className="size-4" /> View store
         </Link>

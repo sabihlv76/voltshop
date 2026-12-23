@@ -1,5 +1,5 @@
 /* VoltShop service worker: makes the store installable and usable on weak or no network. */
-const VERSION = "v4";
+const VERSION = "v5";
 const STATIC_CACHE = `static-${VERSION}`;
 const PAGE_CACHE = `pages-${VERSION}`;
 const IMAGE_CACHE = `images-${VERSION}`;
@@ -8,6 +8,12 @@ const OFFLINE_URLS = { en: "/en/offline", rw: "/rw/offline", fr: "/fr/offline" }
 const PRECACHE = [...Object.values(OFFLINE_URLS), "/icons/icon-192.png", "/icons/icon-512.png"];
 const MAX_IMAGES = 150;
 const MAX_PAGES = 40;
+const ADMIN_OFFLINE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · Admin</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0B1220;color:#e2e8f0;font:16px system-ui,sans-serif;text-align:center;padding:24px}
+h1{font-size:20px;margin:16px 0 8px}p{color:#94a3b8;margin:0 0 20px}
+button{background:#2453f0;color:#fff;border:0;border-radius:12px;padding:12px 20px;font:600 15px system-ui}</style></head>
+<body><div><svg viewBox="0 0 64 64" width="72" height="72" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#1E293B"/><path d="M11.5 13H23l8 22 8-22h12.5L41 40.5h6.5L28.5 58l4-12.5H25z" fill="#fff"/><path d="M41 40.5h6.5L28.5 58l4-12.5H25l2.3-5z" fill="#B8F34A"/></svg><h1>You're offline</h1><p>Orders and products need an internet connection.</p>
+<button onclick="location.reload()">Try again</button></div></body></html>`;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -46,8 +52,14 @@ self.addEventListener("fetch", (event) => {
   // Never cache the admin portal, APIs (except images) or checkout flows.
   const lang = url.pathname.match(/^\/(en|rw|fr)(?=\/|$)/)?.[1] ?? "en";
   const page = url.pathname.replace(/^\/(en|rw|fr)(?=\/|$)/, "") || "/";
+  // Admin app: always live data, never cached. Offline, show a short notice instead of the browser's error.
+  if (url.pathname.startsWith("/admin")) {
+    if (request.mode === "navigate") {
+      event.respondWith(fetch(request).catch(() => new Response(ADMIN_OFFLINE, { headers: { "content-type": "text/html; charset=utf-8" } })));
+    }
+    return;
+  }
   if (
-    url.pathname.startsWith("/admin") ||
     page.startsWith("/order") ||
     page.startsWith("/checkout") ||
     (url.pathname.startsWith("/api/") && !url.pathname.startsWith("/api/uploads/"))
