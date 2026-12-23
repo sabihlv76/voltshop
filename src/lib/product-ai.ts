@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import Anthropic from "@anthropic-ai/sdk";
+import { GoogleGenAI } from "@google/genai";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { categories } from "./config";
@@ -11,14 +12,29 @@ import { UPLOAD_DIR, isBlobUrl, isSafeUploadName } from "./storage";
 /**
  * "Fill in with AI" in the admin product form: Claude looks at the product photos and
  * drafts the listing (name, brand, category, specs, descriptions in 3 languages).
- * Needs ANTHROPIC_API_KEY. Price and stock are always left to the shop owner.
+ * Uses Claude when ANTHROPIC_API_KEY is set, or Google Gemini (free tier) when GEMINI_API_KEY
+ * is set. AI_PROVIDER=gemini|claude picks one when both are set.
+ * Price and stock are always left to the shop owner.
  */
 
+type Provider = "claude" | "gemini";
+
+function provider(): Provider | null {
+  const claude = Boolean(process.env.ANTHROPIC_API_KEY);
+  const gemini = Boolean(process.env.GEMINI_API_KEY);
+  const wanted = process.env.AI_PROVIDER?.trim().toLowerCase();
+  if (wanted === "gemini" && gemini) return "gemini";
+  if (wanted === "claude" && claude) return "claude";
+  return claude ? "claude" : gemini ? "gemini" : null;
+}
+
 export function aiEnabled() {
-  return Boolean(process.env.ANTHROPIC_API_KEY);
+  return provider() !== null;
 }
 
 const MODEL = "claude-opus-5-5";
+// Free-tier Flash model. Set GEMINI_MODEL to use another one (e.g. a "flash-lite" model for more requests a day).
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
 const MAX_PHOTOS = 4;
 
 // Spec names the storefront already translates into Kinyarwanda and French (src/i18n/products.ts).
@@ -89,11 +105,74 @@ export async function loadSavedPhoto(url: string): Promise<Photo | null> {
 
 export class ProductAiError extends Error {}
 
+function tidy(draft: ProductDraft): ProductDraft {
+  return { ...draft, specs: draft.specs.filter((s) => s.label.trim() && s.value.trim()).slice(0, 12) };
+}
+
 export async function draftProductFromPhotos(photos: Photo[]): Promise<ProductDraft> {
-  if (!aiEnabled()) throw new ProductAiError("AI isn't set up: add ANTHROPIC_API_KEY to the environment variables.");
+  const which = provider();
+  if (!which) throw new ProductAiError("AI isn't set up: add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY to the environment variables.");
   if (photos.length === 0) throw new ProductAiError("Add at least one photo first.");
 
   const images = await Promise.all(photos.slice(0, MAX_PHOTOS).map((p) => prepare(p.data)));
+  return tidy(which === "gemini" ? await draftWithGemini(images) : await draftWithClaude(images));
+}
+
+/** JSON Schema of the listing, in the form Gemini's structured output accepts. */
+function listingJsonSchema() {
+  const schema = z.toJSONSchema(ListingSchema) as Record<string, unknown>;
+  delete schema.$schema;
+  const strip = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    delete (node as Record<string, unknown>).additionalProperties;
+    Object.values(node).forEach(strip);
+  };
+  strip(schema);
+  return schema;
+}
+
+async function draftWithGemini(images: string[]): Promise<ProductDraft> {
+  const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  let interaction;
+  try {
+    interaction = await ai.interactions.create({
+      model: GEMINI_MODEL,
+      store: false,
+      system_instruction: SYSTEM,
+      input: [
+        ...images.map((data) => ({ type: "image" as const, data, mime_type: "image/jpeg" as const })),
+        { type: "text" as const, text: "Draft the listing for this product." },
+      ],
+      generation_config: { thinking_level: "medium" },
+      response_format: { type: "text", mime_type: "application/json", schema: listingJsonSchema() },
+    });
+  } catch (error) {
+    const status = (error as { status?: number }).status;
+    console.error(`[product ai] Gemini error ${status ?? ""}:`, (error as Error).message);
+    if (status === 400 && /api key/i.test((error as Error).message)) throw new ProductAiError("The Gemini API key isn't valid. Check GEMINI_API_KEY.");
+    if (status === 401 || status === 403) throw new ProductAiError("The Gemini API key isn't valid or can't use this model. Check GEMINI_API_KEY.");
+    if (status === 429) throw new ProductAiError("The free Gemini limit is used up for now. Wait a minute (or until tomorrow for the daily limit) and try again.");
+    if (status === 404) throw new ProductAiError(`The Gemini model "${GEMINI_MODEL}" isn't available. Set GEMINI_MODEL to a current model.`);
+    if (status === 400) throw new ProductAiError("The AI couldn't read these photos. Try clearer JPEG or PNG photos.");
+    if (status) throw new ProductAiError("The AI service had a problem. Try again in a moment.");
+    throw new ProductAiError("Couldn't reach the AI service. Check the connection and try again.");
+  }
+
+  if (interaction.status && interaction.status !== "completed") {
+    console.error("[product ai] Gemini interaction status:", interaction.status);
+    throw new ProductAiError("The AI didn't finish describing these photos. Try again, or fill in the details by hand.");
+  }
+  let parsed;
+  try {
+    parsed = ListingSchema.safeParse(JSON.parse(interaction.output_text ?? ""));
+  } catch {
+    parsed = null;
+  }
+  if (!parsed?.success) throw new ProductAiError("The AI's answer was incomplete. Try again.");
+  return parsed.data;
+}
+
+async function draftWithClaude(images: string[]): Promise<ProductDraft> {
   const client = new Anthropic();
 
   let response;
@@ -138,8 +217,5 @@ export async function draftProductFromPhotos(photos: Photo[]): Promise<ProductDr
   if (response.stop_reason === "refusal") throw new ProductAiError("The AI declined to describe these photos. Fill in the details by hand.");
   const draft = response.parsed_output;
   if (!draft) throw new ProductAiError("The AI's answer was incomplete. Try again.");
-  return {
-    ...draft,
-    specs: draft.specs.filter((s) => s.label.trim() && s.value.trim()).slice(0, 12),
-  };
+  return draft;
 }

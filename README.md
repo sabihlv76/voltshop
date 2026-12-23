@@ -120,13 +120,21 @@ The variables must stay in this order, because the store fills them in this orde
 
 ## AI product drafts
 
-When you add photos to a new product in the admin, Claude (model `claude-opus-5-5`) looks at them and fills in the name, brand, category, condition, specs and the English, Kinyarwanda and French descriptions. You can also click **Fill in with AI** at any time, for example when editing a product. Price, old price, stock, warranty and video stay yours to enter.
+When you add photos to a new product in the admin, an AI looks at them and fills in the name, brand, category, condition, specs and the English, Kinyarwanda and French descriptions. You can also click **Fill in with AI** at any time, for example when editing a product. Price, old price, stock, warranty and video stay yours to enter.
 
-- **Set up:** create a key at [console.anthropic.com](https://console.anthropic.com) → API Keys, add it as `ANTHROPIC_API_KEY` (in Vercel: Settings → Environment Variables), then redeploy. Without it the button is hidden and a hint explains what to set.
-- **Check the draft.** The AI never guesses details it can't see (storage size, RAM, exact model year); it lists them under **Please check** instead. Read that note, fix anything wrong, then save.
+Choose one of two AI services by setting its key (in Vercel: Settings → Environment Variables, then redeploy). Without a key the button is hidden and a hint explains what to set.
+
+| | Google Gemini (free) | Claude (paid) |
+|---|---|---|
+| Key | `GEMINI_API_KEY` from [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | `ANTHROPIC_API_KEY` from [console.anthropic.com](https://console.anthropic.com) → API Keys |
+| Model | `gemini-3.8-flash` (change with `GEMINI_MODEL`) | `claude-opus-5-5` |
+| Cost | Free, with per-minute and per-day limits (see AI Studio) | About US$0.03–0.10 per draft, prepaid credit |
+| Notes | On the free tier Google may use what you send to improve its products. When the daily limit is used up, the button says so; try again the next day or set `GEMINI_MODEL` to a "flash-lite" model. | Better at telling close models apart. If Claude declines a request for safety reasons, it is retried on another model automatically. |
+
+If both keys are set, Claude is used; set `AI_PROVIDER=gemini` to use Gemini instead.
+
+- **Check the draft.** The AI is told never to guess details it can't see (storage size, RAM, exact model year) and to list them under **Please check**. Read that note, fix anything wrong, then save.
 - **Photos:** up to 4 are sent, shrunk to 1280 px. A clear shot of the box or the label with the model number gives the most precise specs.
-- **Cost:** roughly US$0.03–0.10 per draft (4 photos at medium effort), billed to your Anthropic account.
-- If Claude declines a request for safety reasons, it is retried automatically on another model (server-side fallback).
 
 ## Deploying
 
@@ -136,7 +144,7 @@ Vercel doesn't keep files between requests, so the store needs a database and a 
 
 1. **Database.** In your Vercel project, open **Storage → Create Database → Neon (Postgres)**, then connect it to the project (all environments). This sets `DATABASE_URL`.
 2. **Photos.** In **Storage → Create → Blob**, create a store and connect it to the project. This sets `BLOB_READ_WRITE_TOKEN`.
-3. **Settings.** In **Settings → Environment Variables**, add `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL` (e.g. `https://voltshop-silk.vercel.app`), plus any payment and alert keys you use, and `ANTHROPIC_API_KEY` for AI product drafts.
+3. **Settings.** In **Settings → Environment Variables**, add `ADMIN_PASSWORD`, `SESSION_SECRET` (32+ random characters) and `NEXT_PUBLIC_SITE_URL` (e.g. `https://voltshop-silk.vercel.app`), plus any payment and alert keys you use, and `GEMINI_API_KEY` (free) or `ANTHROPIC_API_KEY` for AI product drafts.
 4. **Redeploy** (Deployments → ⋯ → Redeploy). The first build creates the tables and adds the sample products.
 
 Without a database the store shows an error after a few seconds on pages that read products, and the server logs say "No database configured".

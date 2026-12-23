@@ -460,7 +460,8 @@ function AiPanel({
       <p className="mt-4 flex items-start gap-2 rounded-xl bg-surface-2 p-3 text-xs text-muted">
         <Sparkles className="mt-0.5 size-4 shrink-0" />
         <span>
-          Add <code className="font-mono">ANTHROPIC_API_KEY</code> to your environment variables to fill in the name, specs and
+          Add <code className="font-mono">GEMINI_API_KEY</code> (free, from Google AI Studio) or{" "}
+          <code className="font-mono">ANTHROPIC_API_KEY</code> to your environment variables to fill in the name, specs and
           descriptions automatically from the photos.
         </span>
       </p>
